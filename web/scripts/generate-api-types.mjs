@@ -3,7 +3,13 @@ import { readFile, writeFile } from 'node:fs/promises'
 import openapiTS, { astToString } from 'openapi-typescript'
 import { parse } from 'yaml'
 
-const usedPaths = ['/api/auth/login', '/api/auth/logout', '/api/auth/me']
+const usedPaths = [
+  '/api/auth/login',
+  '/api/auth/logout',
+  '/api/auth/me',
+  '/api/contacts',
+  '/api/contacts/{contactId}',
+]
 
 const contract = parse(await readFile(process.argv[2], 'utf8'))
 const paths = Object.fromEntries(
