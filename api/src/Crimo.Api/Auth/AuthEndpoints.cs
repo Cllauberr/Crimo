@@ -9,12 +9,15 @@ namespace Crimo.Api.Auth;
 
 public record LoginRequest(
     [property: Required(ErrorMessage = "Informe o e-mail.")]
-    [property: MaxLength(256, ErrorMessage = "E-mail longo demais.")]
-    [property: RegularExpression(@"\P{Cc}*", ErrorMessage = "E-mail inválido.")]
+    [property: MaxLength(LoginRequest.MaxLength, ErrorMessage = "E-mail longo demais.")]
+    [property: RegularExpression(@"[\x20-\x7E]*", ErrorMessage = "E-mail inválido.")]
     string? Email,
     [property: Required(ErrorMessage = "Informe a senha.")]
-    [property: MaxLength(256, ErrorMessage = "Senha longa demais.")]
-    string? Password);
+    [property: MaxLength(LoginRequest.MaxLength, ErrorMessage = "Senha longa demais.")]
+    string? Password)
+{
+    public const int MaxLength = 256;
+}
 
 public record SessionResponse(Guid BrokerId, string Name, string CsrfToken);
 

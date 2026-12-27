@@ -20,6 +20,12 @@ public static class CreateBrokerCommand
             return 1;
         }
 
+        if (email.Length > LoginRequest.MaxLength || password.Length > LoginRequest.MaxLength)
+        {
+            await output.WriteLineAsync($"O e-mail e a senha podem ter até {LoginRequest.MaxLength} caracteres.");
+            return 1;
+        }
+
         await using var scope = services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Broker>>();
         var result = await users.CreateAsync(new Broker { Name = name, Email = email, UserName = email }, password);

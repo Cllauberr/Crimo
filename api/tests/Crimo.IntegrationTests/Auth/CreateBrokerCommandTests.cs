@@ -20,6 +20,16 @@ public class CreateBrokerCommandTests(CrimoApiFactory factory) : IClassFixture<C
     }
 
     [Fact]
+    public async Task Refuses_a_password_longer_than_the_login_accepts()
+    {
+        var password = new string('a', LoginRequest.MaxLength + 1);
+        using var input = new StringReader($"Corretor Exemplo\n{Guid.NewGuid():N}@exemplo.test\n{password}\n");
+        using var output = new StringWriter();
+
+        Assert.Equal(1, await CreateBrokerCommand.RunAsync(factory.Services, input, output));
+    }
+
+    [Fact]
     public async Task Refuses_a_short_password()
     {
         using var input = new StringReader($"Corretor Exemplo\n{Guid.NewGuid():N}@exemplo.test\ncurta\n");
