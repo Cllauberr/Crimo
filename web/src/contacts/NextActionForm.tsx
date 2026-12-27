@@ -41,7 +41,7 @@ export function NextActionForm({
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     onSave({
-      type: String(form.get('type')) as ActionType,
+      type: action?.type ?? (String(form.get('type')) as ActionType),
       dueAt: fromInputs(String(form.get('date')), String(form.get('time'))),
       note: String(form.get('note')).trim(),
     })
@@ -77,7 +77,7 @@ export function NextActionForm({
         maxLength={500}
         defaultValue={action?.note ?? ''}
       />
-      {error && <ErrorMessage error={error} />}
+      {error && <ErrorMessage error={error} takesFocus />}
       <button type="submit" disabled={isSaving} className={primaryButton}>
         {isSaving ? 'Salvando…' : 'Salvar ação'}
       </button>

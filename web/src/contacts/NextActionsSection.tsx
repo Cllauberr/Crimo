@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ApiError } from '../api/client'
 import { formatDateTime, toInputs } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
@@ -25,10 +26,11 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
   const isSaving = create.isPending || update.isPending
   const pending = actions.filter((action) => action.status === 'Pending')
   const formActionId = openForm && openForm.kind !== 'create' ? openForm.action.id : undefined
-  // Encerrada em outro aparelho com o formulário aberto: continua no lugar, para não perder o digitado.
-  const listed = actions.filter(
-    (action) => action.status === 'Pending' || action.id === formActionId,
-  )
+  // Encerrada em outro aparelho com o formulário aberto: continua na lista e na mesma posição, para
+  // o formulário não sair da tela nem perder o que foi digitado.
+  const listed = actions
+    .filter((action) => action.status === 'Pending' || action.id === formActionId)
+    .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt) || (a.id < b.id ? -1 : 1))
   const closed = actions.filter((action) => !listed.includes(action))
   const isActive = contact.stage !== 'Won' && contact.stage !== 'Lost'
 
@@ -71,18 +73,21 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
     }
   }
 
-  async function finish(action: NextAction, status: Closing) {
+  async function finish(action: NextAction, status: Closing, isReplacing = false) {
     try {
       await update.mutateAsync({ id: action.id, status })
       setFocusRequest({})
-    } catch {
-      setFocusRequest({ actionId: action.id }) // O erro aparece na própria ação.
+    } catch (error) {
+      // Na troca, a próxima já existe; se outro aparelho encerrou a atual, está tudo feito.
+      if (isReplacing && error instanceof ApiError && error.status === 409) leave()
+      else setFocusRequest({ actionId: action.id }) // O erro aparece na própria ação.
     }
   }
 
   async function save(form: OpenForm, { type, dueAt, note }: NextActionFields) {
+    const stillPending = pending.some((action) => action.id === formActionId)
     try {
-      if (form.kind === 'edit') {
+      if (form.kind === 'edit' && stillPending) {
         await update.mutateAsync({ id: form.action.id, ...onlyChanges(form.action, dueAt, note) })
       } else {
         await create.mutateAsync({ type, dueAt, ...(note && { note }) })
@@ -90,11 +95,10 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
     } catch {
       return // O formulário continua aberto e mostra o erro.
     }
-    const stillPending = pending.some((action) => action.id === formActionId)
     if (form.kind === 'replace' && stillPending) {
       setOpenForm(undefined)
-      await finish(form.action, form.status)
-    } else leave(form.kind === 'edit' ? form.action.id : undefined)
+      await finish(form.action, form.status, true)
+    } else leave(form.kind === 'edit' && stillPending ? form.action.id : undefined)
   }
 
   const failedId = !openForm && update.error ? update.variables?.id : undefined
@@ -130,7 +134,7 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
             <ActionSummary action={action} />
             {action.status !== 'Pending' && (
               <p role="status" className="text-sm font-medium">
-                Encerrada em outro aparelho.
+                Encerrada em outro aparelho. Salvar cria uma nova ação.
               </p>
             )}
             {update.error && failedId === action.id && <ErrorMessage error={update.error} />}

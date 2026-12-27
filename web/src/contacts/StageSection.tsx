@@ -60,7 +60,7 @@ export function StageSection({ contact }: { contact: Contact }) {
             error={change.error ? describeError(change.error).fields.lostReason?.[0] : undefined}
           />
         )}
-        {change.error && <ErrorMessage error={change.error} />}
+        {change.error && <ErrorMessage error={change.error} takesFocus />}
         {change.isSuccess && change.variables.stage === contact.stage && !hasChanged && (
           <p role="status" className="text-sm text-stone-600">
             Etapa salva.

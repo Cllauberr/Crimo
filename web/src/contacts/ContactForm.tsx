@@ -64,7 +64,7 @@ export function ContactForm({ contact, cancelTo, error, isSaving, onSave }: Cont
       />
 
       {error && (
-        <ErrorMessage error={error}>
+        <ErrorMessage error={error} takesFocus>
           {existingId && (
             <Link
               to={`/clientes/${existingId}`}

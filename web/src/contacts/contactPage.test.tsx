@@ -51,7 +51,12 @@ async function openContact(contact: Contact, actions: NextAction[]) {
         contact: state.contact,
         conversation: { control: 'Ai', windowClosesAt: null, openHandoff: null },
         facts: [],
-        nextActions: state.actions,
+        // Como a API: as pendentes por data e, depois, as encerradas.
+        nextActions: state.actions.toSorted(
+          (a, b) =>
+            Number(a.status !== 'Pending') - Number(b.status !== 'Pending') ||
+            Date.parse(a.dueAt) - Date.parse(b.dueAt),
+        ),
       }),
     [`PUT /api/contacts/${contact.id}/stage`]: async (request) => {
       state.contact = { ...state.contact, lostReason: null, ...(await request.json()) }
@@ -296,19 +301,31 @@ test('ação encerrada em outro aparelho atualiza a ficha e explica', async () =
   expect(screen.getAllByRole('button', { name: 'Concluir' })).toHaveLength(1)
 })
 
-test('ação encerrada em outro aparelho ao remarcar não apaga o que foi digitado', async () => {
-  const { state } = await openContact(maria, [visit, call])
+test('ação encerrada em outro aparelho ao remarcar vira uma nova, sem perder o digitado', async () => {
+  const later = { ...call, id: 'depois', note: 'Mesmo horário' }
+  const { state, bodiesOf } = await openContact(maria, [visit, call, later])
   await userEvent.click(within(itemOf(/Ligar/)).getByRole('button', { name: 'Remarcar' }))
   await userEvent.type(screen.getByLabelText('Observação'), ' depois do almoço')
-  state.actions = [visit, { ...call, status: 'Canceled' }]
+  state.actions = [visit, { ...call, status: 'Canceled' }, later]
   state.refusal = () =>
     Response.json({ title: 'Esta ação já foi encerrada.', status: 409 }, { status: 409 })
 
   await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
 
-  expect(await screen.findByText('Encerrada em outro aparelho.')).toBeInTheDocument()
-  expect(screen.getByRole('alert')).toHaveTextContent('Esta ação já foi encerrada.')
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('Esta ação já foi encerrada.')
+  await waitFor(() => expect(alert).toHaveFocus())
+  expect(screen.getByText(/^Encerrada em outro aparelho/)).toBeInTheDocument()
   expect(screen.getByLabelText('Observação')).toHaveValue('Ligar depois do almoço')
+  const items = screen.getAllByRole('listitem').map((item) => item.textContent)
+  expect(items.findIndex((text) => /Encerrada/.test(text))).toBe(1)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
+  expect(await screen.findByText('Ligar depois do almoço')).toBeInTheDocument()
+  expect(await bodiesOf('POST')).toEqual([
+    { type: 'BrokerTask', dueAt: '2099-03-11T09:00:00-03:00', note: 'Ligar depois do almoço' },
+  ])
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
 })
 
 test('atualização da ficha durante a troca mantém o digitado e cria a próxima', async () => {
@@ -320,12 +337,28 @@ test('atualização da ficha durante a troca mantém o digitado e cria a próxim
 
   await act(() => queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }))
 
-  expect(await screen.findByText('Encerrada em outro aparelho.')).toBeInTheDocument()
+  expect(await screen.findByText(/^Encerrada em outro aparelho/)).toBeInTheDocument()
   expect(screen.getByLabelText('Data')).toHaveValue('2099-04-01')
   expect(screen.getByLabelText('Observação')).toHaveValue('Levar a proposta')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
   expect(await screen.findByText('Levar a proposta')).toBeInTheDocument()
   expect(await bodiesOf('PATCH')).toEqual([])
+})
+
+test('troca em que a atual já tinha sido encerrada termina sem erro', async () => {
+  const { state } = await openContact(maria, [call])
+  await userEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  await userEvent.type(screen.getByLabelText('Data'), '2099-04-01')
+  await userEvent.type(screen.getByLabelText('Observação'), 'Levar a proposta')
+  state.actions = [visit, { ...call, status: 'Canceled' }]
+  state.refusal = () =>
+    Response.json({ title: 'Esta ação já foi encerrada.', status: 409 }, { status: 409 })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
+
+  expect(await screen.findByText('Levar a proposta')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Próximas ações' })).toHaveFocus())
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('etapa mudada em outro aparelho não aparece como salva aqui', async () => {
