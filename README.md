@@ -4,16 +4,37 @@ CRM imobiliário com atendimento pelo WhatsApp. Em desenvolvimento, só com dado
 
 ## API
 
-Requisito: SDK do .NET 10.
+Requisitos: SDK do .NET 10 e PostgreSQL.
+
+### Banco de dados, só na primeira vez
+
+1. No pgAdmin, conectado como administrador, crie o usuário e os dois bancos. Troque `<senha>` por uma senha sua:
+
+```sql
+create role crimo_app login password '<senha>';
+create database crimo_dev owner crimo_app;
+create database crimo_test owner crimo_app;
+```
+
+2. Na pasta `api`, guarde a conexão fora do repositório e crie as tabelas:
+
+```
+dotnet user-secrets set "ConnectionStrings:Crimo" "Host=localhost;Database=crimo_dev;Username=crimo_app;Password=<senha>" --project src/Crimo.Api
+dotnet user-secrets set "ConnectionStrings:CrimoTest" "Host=localhost;Database=crimo_test;Username=crimo_app;Password=<senha>" --project src/Crimo.Api
+dotnet tool restore
+dotnet ef database update --project src/Crimo.Infrastructure --startup-project src/Crimo.Api
+```
+
+### Rodar e testar
 
 ```
 cd api
 dotnet run --project src/Crimo.Api
 ```
 
-A API abre em `http://localhost:5080`. Para saber se está no ar, acesse `http://localhost:5080/health`: a resposta é `Healthy`.
+A API abre em `http://localhost:5080`. Para saber se ela e o banco estão no ar, acesse `http://localhost:5080/health`: a resposta é `Healthy`.
 
-Para rodar os testes, ainda na pasta `api`:
+Os testes usam só o banco `crimo_test`. Para rodar, ainda na pasta `api`:
 
 ```
 dotnet test --solution Crimo.slnx
