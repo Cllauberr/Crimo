@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text;
 using Crimo.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace Crimo.IntegrationTests.Auth;
@@ -69,6 +71,9 @@ public class LoginTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory
 
         Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        var problem = await second.Content.ReadFromJsonAsync<ProblemDetails>(CancellationToken);
+        Assert.Equal("Muitas tentativas. Espere um minuto e tente de novo.", problem!.Title);
+        Assert.False(string.IsNullOrEmpty(problem.Type));
     }
 
     [Fact]
@@ -79,15 +84,20 @@ public class LoginTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory
         using var response = await client.PostAsJsonAsync("/api/auth/login", new { Email = "a@exemplo.test" }, CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("Informe a senha.", await response.Content.ReadAsStringAsync(CancellationToken));
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(CancellationToken);
+        Assert.Equal("Confira os dados enviados.", problem!.Title);
+        Assert.Equal(["Informe a senha."], problem.Errors["password"]);
     }
 
-    [Fact]
-    public async Task Email_with_a_control_character_is_refused()
+    [Theory]
+    [InlineData("a\u0000@exemplo.test")]
+    [InlineData("a\uFFFE@exemplo.test")]
+    [InlineData("joão@exemplo.test")]
+    public async Task Email_with_an_unsupported_character_is_refused(string email)
     {
         using var client = factory.CreateClient();
 
-        using var response = await PostLoginAsync(client, "a\u0000@exemplo.test", "outra senha 123");
+        using var response = await PostLoginAsync(client, email, "outra senha 123");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -127,5 +137,5 @@ public class LoginTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory
         client.PostAsJsonAsync("/api/auth/login", new { email, password }, CancellationToken);
 
     private static async Task<string?> ReadTitleAsync(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(CancellationToken))!.Title;
+        (await response.Content.ReadFromJsonAsync<ProblemDetails>(CancellationToken))!.Title;
 }

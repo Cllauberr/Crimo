@@ -1,9 +1,12 @@
+using Crimo.Api;
 using Crimo.Api.Auth;
 using Crimo.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemFormat.Apply);
+// Pedido malformado é erro de quem chama: responde 400 sem lançar exceção nem encher o log.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddValidation();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);
@@ -15,12 +18,7 @@ if (args is [CreateBrokerCommand.Name])
     return await CreateBrokerCommand.RunAsync(app.Services, Console.In, Console.Out);
 }
 
-app.UseExceptionHandler(new ExceptionHandlerOptions
-{
-    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
-        ? badRequest.StatusCode
-        : StatusCodes.Status500InternalServerError,
-});
+app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRateLimiter();
 app.UseAuthentication();
