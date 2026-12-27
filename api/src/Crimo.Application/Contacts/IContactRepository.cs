@@ -16,12 +16,19 @@ public interface IContactRepository
 
     Task<Guid?> FindIdByPhoneAsync(Guid brokerId, string phone, CancellationToken cancellationToken);
 
+    Task<Guid?> FindContactIdOfActionAsync(Guid brokerId, Guid actionId, CancellationToken cancellationToken);
+
+    /// <summary>As pendentes primeiro, da mais próxima para a mais distante. Confira antes de quem é o cliente.</summary>
+    Task<IReadOnlyList<NextAction>> ListActionsAsync(Guid contactId, CancellationToken cancellationToken);
+
     /// <summary>Do cadastro mais novo para o mais antigo, começando depois de <see cref="ContactFilter.After"/>.</summary>
     Task<IReadOnlyList<Contact>> ListAsync(Guid brokerId, ContactFilter filter, int count, CancellationToken cancellationToken);
 
     void Add(Contact contact);
 
     void Add(StageChange change);
+
+    void Add(NextAction action);
 
     void Add(AuditEntry entry);
 

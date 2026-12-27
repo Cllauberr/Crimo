@@ -29,6 +29,9 @@ public class Contact
 
     public Stage Stage { get; private set; } = Stage.New;
 
+    /// <summary>Cliente ativo sempre tem uma próxima ação (RN-002).</summary>
+    public bool IsActive => Stage is not (Stage.Won or Stage.Lost);
+
     /// <summary>Preenchido só enquanto o cliente está em <see cref="Stage.Lost"/>.</summary>
     public string? LostReason { get; private set; }
 
