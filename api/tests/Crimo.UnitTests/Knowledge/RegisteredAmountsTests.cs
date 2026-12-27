@@ -13,7 +13,7 @@ public class RegisteredAmountsTests
             Guid.NewGuid(),
             new PropertyDetails("Residencial Exemplo", "Casa", "Centro", 100_000m, true, "Condomínio de R$ 150,50. 80 m²."),
             Now),
-        Property.Create(Guid.NewGuid(), new PropertyDetails("Loteamento 2000", "Lote", "Centro", 40_000m, true, null), Now),
+        Property.Create(Guid.NewGuid(), new PropertyDetails("Loteamento 2000", "Lote", "Cohab 2", 40_000m, true, null), Now),
     ];
 
     private static readonly Faq[] Faqs =
@@ -30,6 +30,8 @@ public class RegisteredAmountsTests
     [InlineData("1. Qual região?\n2. Quer 2 ou 3 quartos?")]
     [InlineData("Você pretende comprar em até 6 meses?")]
     [InlineData("O Loteamento 2000 sai por R$ 40.000,00.")]
+    [InlineData("Lote no bairro Cohab 2, por R$ 40.000,00, em 1 mês")]
+    [InlineData("O valor real é R$ 100.000,00")]
     [InlineData("Sai por 100 000 ou 100,000.00")]
     public void Registered_amounts_and_plain_numbers_pass(string text) =>
         Assert.True(RegisteredAmounts.CoverAllIn(text, Properties, Faqs));
@@ -53,6 +55,9 @@ public class RegisteredAmountsTests
     [InlineData("O aluguel fica 2000 por mês.")]
     [InlineData("A parcela fica em 800 por mês.")]
     [InlineData("Faço por 90.")]
+    [InlineData("A parcela fica 800 mês")]
+    [InlineData("Sai 850 metro")]
+    [InlineData("Custa 30/70")]
     [InlineData("Faço por 80.")] // 80 m² não é R$ 80
     [InlineData("Custa 100 mil e 500.")]
     [InlineData("Custa noventa e cinco.")]

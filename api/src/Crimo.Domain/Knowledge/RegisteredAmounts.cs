@@ -15,8 +15,8 @@ public static partial class RegisteredAmounts
 
     private const string Countables =
         "quartos?|su[ií]tes?|banheiros?|vagas?|salas?|unidades?|opç[aã]o|opções|im[oó]vel|im[oó]veis|casas?"
-        + "|apartamentos?|terrenos?|lotes?|andar|andares|pessoas?|dias?|semanas?|m[eê]s|meses|anos?|horas?|minutos?"
-        + "|m²|m2|metros?|km";
+        + "|apartamentos?|terrenos?|lotes?|andar|andares|pessoas?|dias|semanas|meses|anos|horas|minutos"
+        + "|m²|m2|metros|km";
 
     public static bool CoverAllIn(string text, IReadOnlyCollection<Property> properties, IEnumerable<Faq> faqs)
     {
@@ -27,8 +27,11 @@ public static partial class RegisteredAmounts
             known.Add(new Amount(property.Price, IsPercentage: false));
             known.UnionWith(FindIn(WithoutPlainNumbers(property.Notes ?? string.Empty)));
 
-            // Um nome como "Loteamento 2000" não é um valor.
-            text = text.Replace(property.Name, " ", StringComparison.OrdinalIgnoreCase);
+            // "Loteamento 2000" e "Cohab 2" não são valores.
+            foreach (var label in new[] { property.Name, property.Neighborhood, property.Type })
+            {
+                text = Regex.Replace(text, $@"(?<!\w){Regex.Escape(label)}(?!\w)", " ", RegexOptions.IgnoreCase);
+            }
         }
 
         foreach (var faq in faqs)
@@ -65,9 +68,9 @@ public static partial class RegisteredAmounts
 
     /// <summary>Data, hora, item de lista, contagem ou medida, desde que sem "R$" na frente.</summary>
     [GeneratedRegex(
-        $@"(?<!\$\s*|\d[.,]|\d\s)(\b\d{{1,2}}º?\s+de\s+({Months})(\s+de\s+\d{{4}})?|\b\d{{1,2}}/\d{{1,2}}(/\d{{2,4}})?"
+        $@"(?<!\$\s*|\d[.,]|\d\s)(\b\d{{1,2}}º?\s+de\s+({Months})(\s+de\s+\d{{4}})?|\b(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])(/\d{{2,4}})?"
         + $@"|\b\d{{1,2}}(:\d{{2}}|h(\d{{2}})?)|(?<=\bdia\s+)\d{{1,2}}|^\s*\d[.)](?=\s)"
-        + $@"|\b(\d{{1,2}}\s+(ou|a)\s+)?\d{{1,4}}\s*({Countables}))(?!\w)",
+        + $@"|\b(\d{{1,2}}\s+(ou|a)\s+)?\d{{1,4}}\s*({Countables})|\b1\s+(dia|semana|m[eê]s|ano|hora|minuto|metro))(?!\w)",
         RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex PlainNumber();
 
@@ -79,7 +82,7 @@ public static partial class RegisteredAmounts
 
     [GeneratedRegex(
         @"%|\b(dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta"
-        + @"|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|\w+(centos|zentos)|quinhentos|mil|milh[aã]o|milh[oõ]es|reais|real)\b",
+        + @"|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|\w+(centos|zentos)|quinhentos|mil|milh[aã]o|milh[oõ]es|reais)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex SpelledAmount();
 
