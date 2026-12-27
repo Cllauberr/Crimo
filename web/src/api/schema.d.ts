@@ -121,6 +121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{contactId}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Registrar aceite ou recusa (RF-013) */
+        put: operations["setConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{contactId}/next-actions": {
         parameters: {
             query?: never;
@@ -409,6 +426,12 @@ export interface components {
             stage: components["schemas"]["Stage"];
             /** @description Obrigatório quando a etapa é Lost */
             lostReason?: string;
+        };
+        ConsentChange: {
+            /** @enum {string} */
+            status: "Granted" | "Revoked";
+            /** @description Como o cliente respondeu */
+            origin: string;
         };
         NextActionCreate: {
             type: components["schemas"]["ActionType"];
@@ -783,6 +806,35 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StageChange"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            404: components["responses"]["E404"];
+        };
+    };
+    setConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["parameters"]["contactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentChange"];
             };
         };
         responses: {

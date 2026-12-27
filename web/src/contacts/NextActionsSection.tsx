@@ -32,7 +32,9 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
     .filter((action) => action.status === 'Pending' || action.id === formActionId)
     .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt) || (a.id < b.id ? -1 : 1))
   const closed = actions.filter((action) => !listed.includes(action))
-  const isActive = contact.stage !== 'Won' && contact.stage !== 'Lost'
+  const hasRefused = contact.consent === 'Revoked'
+  // Venda concluída, cliente perdido e quem recusou mensagens podem ficar sem próxima ação (RN-002).
+  const isActive = contact.stage !== 'Won' && contact.stage !== 'Lost' && !hasRefused
 
   // O botão tocado some depois de cada operação. O foco vai para a ação ou, se ela saiu, para o título.
   useEffect(() => {
@@ -105,6 +107,7 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
   const form = openForm && (
     <NextActionForm
       title={formTitle(openForm)}
+      types={hasRefused ? ['BrokerTask'] : ['BrokerTask', 'FollowUp']}
       action={openForm.kind === 'edit' ? openForm.action : undefined}
       error={create.error ?? update.error}
       isSaving={isSaving}

@@ -1,5 +1,6 @@
 import { Link, useLocation, useParams } from 'react-router'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { ConsentSection } from './ConsentSection'
 import { useContactDetail } from './contacts'
 import { ConversationSection } from './ConversationSection'
 import { formatPhone } from './formatPhone'
@@ -60,6 +61,7 @@ export function ContactPage() {
       </header>
 
       <StageSection contact={contact} />
+      <ConsentSection contact={contact} />
       <NextActionsSection contact={contact} actions={nextActions} />
       <ConversationSection contactId={contact.id} conversation={conversation} />
     </main>

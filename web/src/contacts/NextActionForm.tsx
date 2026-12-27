@@ -12,6 +12,8 @@ export type NextActionFields = { type: ActionType; dueAt: string; note: string }
 
 type NextActionFormProps = {
   title: string
+  /** Quem recusou mensagens só aceita tarefa do corretor (RN-005). */
+  types: ActionType[]
   action?: NextAction
   error: Error | null
   isSaving: boolean
@@ -21,6 +23,7 @@ type NextActionFormProps = {
 
 export function NextActionForm({
   title,
+  types,
   action,
   error,
   isSaving,
@@ -54,9 +57,9 @@ export function NextActionForm({
       </h3>
       {!action && (
         <Select label="Tipo" name="type" defaultValue="BrokerTask">
-          {Object.entries(actionLabels).map(([type, label]) => (
+          {types.map((type) => (
             <option key={type} value={type}>
-              {label}
+              {actionLabels[type]}
             </option>
           ))}
         </Select>
