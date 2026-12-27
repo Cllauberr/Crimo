@@ -1,0 +1,27 @@
+using Crimo.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Crimo.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Crimo");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("Configure ConnectionStrings:Crimo com dotnet user-secrets. Veja o README.");
+        }
+
+        services.AddDbContext<CrimoDbContext>(options => options
+            .UseNpgsql(connectionString)
+            .UseSnakeCaseNamingConvention());
+
+        services.AddHealthChecks().AddDbContextCheck<CrimoDbContext>();
+
+        return services;
+    }
+}

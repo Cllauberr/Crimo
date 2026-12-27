@@ -12,3 +12,6 @@ csharp_style_namespace_declarations = file_scoped:warning
 
 [*.{csproj,props,slnx,json}]
 indent_size = 2
+
+[**/Migrations/*.cs]
+generated_code = true
