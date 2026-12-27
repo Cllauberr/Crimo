@@ -9,6 +9,9 @@ namespace Crimo.IntegrationTests.Auth;
 
 public sealed record TestBroker(Guid Id, string Email, string Password)
 {
+    /// <summary>Número fictício em que este corretor recebe mensagens.</summary>
+    public string PhoneNumberId => $"numero-{Id:N}";
+
     public static async Task<TestBroker> CreateAsync(IServiceProvider services)
     {
         const string password = "senha ficticia 123";
@@ -17,6 +20,7 @@ public sealed record TestBroker(Guid Id, string Email, string Password)
         await using var scope = services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Broker>>();
         var broker = new Broker { Name = "Corretor Exemplo", Email = email, UserName = email };
+        broker.WhatsAppPhoneNumberId = $"numero-{broker.Id:N}";
         var result = await users.CreateAsync(broker, password);
 
         Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
@@ -28,8 +32,12 @@ public sealed record TestBroker(Guid Id, string Email, string Password)
     public static async Task<HttpClient> OpenSessionAsync(CrimoApiFactory factory)
     {
         var broker = await CreateAsync(factory.Services);
-        var client = factory.CreateClient();
-        var session = await broker.LoginAsync(client);
+        return await broker.OpenSessionAsync(factory.CreateClient());
+    }
+
+    public async Task<HttpClient> OpenSessionAsync(HttpClient client)
+    {
+        var session = await LoginAsync(client);
         client.DefaultRequestHeaders.Add(CsrfMiddleware.HeaderName, session.CsrfToken);
         return client;
     }
