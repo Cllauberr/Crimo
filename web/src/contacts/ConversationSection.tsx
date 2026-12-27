@@ -35,7 +35,9 @@ type ConversationSectionProps = { contactId: string; conversation: Conversation 
 export function ConversationSection({ contactId, conversation }: ConversationSectionProps) {
   const list = useMessages(contactId)
   const title = useRef<HTMLHeadingElement>(null)
-  const { hash } = useLocation()
+  const { hash, key: visit } = useLocation()
+  const search = useRef<{ visit: string; errorUpdateCount: number }>(undefined)
+  const endedVisit = useRef<string>(undefined)
   const { windowClosesAt } = conversation
   const box = useRef<HTMLDivElement>(null)
   // A API manda da mais nova para a mais antiga; a leitura é na ordem da conversa.
@@ -47,6 +49,30 @@ export function ConversationSection({ contactId, conversation }: ConversationSec
     title.current?.scrollIntoView()
     title.current?.focus({ preventScroll: true })
   }, [hash])
+
+  const { data, hasNextPage, isFetching, errorUpdateCount, fetchNextPage } = list
+  // "Ver mensagem", nos fatos: busca as anteriores até achar a mensagem.
+  useEffect(() => {
+    if (!hash.startsWith('#mensagem-') || endedVisit.current === visit || !data) return
+    const message = document.getElementById(hash.slice(1))
+    if (message) {
+      // A lista se atualiza sozinha; sem isto, cada atualização voltaria para esta mensagem.
+      endedVisit.current = visit
+      // Enquanto a busca corria, o corretor pode ter começado a escrever.
+      if (document.activeElement?.matches('input, textarea, select')) return
+      message.scrollIntoView({ block: 'center' })
+      message.focus({ preventScroll: true })
+    } else if (hasNextPage && !isFetching) {
+      // Conta as falhas em vez de olhar o erro, que a atualização automática apaga.
+      if (search.current?.visit === visit && search.current.errorUpdateCount < errorUpdateCount) {
+        // Falhou: só outro toque tenta de novo. A tela não pode se mexer sozinha depois.
+        endedVisit.current = visit
+        return
+      }
+      search.current = { visit, errorUpdateCount }
+      void fetchNextPage()
+    }
+  }, [hash, visit, data, hasNextPage, isFetching, errorUpdateCount, fetchNextPage])
 
   async function showOlder() {
     await list.fetchNextPage()
@@ -116,12 +142,18 @@ function hasPassed(date: string) {
   return new Date(date) <= new Date()
 }
 
-function MessageItem({ message: { author, type, body, status, sentAt } }: { message: Message }) {
+function MessageItem({
+  message: { id, author, type, body, status, sentAt },
+}: {
+  message: Message
+}) {
   const isFromContact = author === 'Contact'
   const media = mediaLabels[type]
 
   return (
     <li
+      id={`mensagem-${id}`}
+      tabIndex={-1}
       className={`max-w-[85%] rounded-lg border border-stone-200 p-3 ${isFromContact ? 'self-start bg-white' : 'self-end bg-teal-50'}`}
     >
       <p className="text-sm font-medium">{authorLabels[author]}</p>
