@@ -10,6 +10,7 @@ import { FaqPage } from './knowledge/FaqPage'
 import { PropertyListPage } from './knowledge/PropertyListPage'
 import { PropertyPage } from './knowledge/PropertyPage'
 import { AppLayout } from './layout/AppLayout'
+import { OldContactsPage } from './reactivation/OldContactsPage'
 import { TodayPage } from './today/TodayPage'
 
 export function App() {
@@ -21,6 +22,7 @@ export function App() {
           <Route path="/hoje" element={<TodayPage />} />
           <Route path="/clientes" element={<ContactListPage />} />
           <Route path="/clientes/novo" element={<NewContactPage />} />
+          <Route path="/clientes/antigos" element={<OldContactsPage />} />
           <Route path="/clientes/:contactId" element={<ContactPage />} />
           <Route path="/clientes/:contactId/editar" element={<EditContactPage />} />
           <Route path="/imoveis" element={<PropertyListPage />} />
