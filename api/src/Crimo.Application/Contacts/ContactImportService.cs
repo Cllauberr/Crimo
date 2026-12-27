@@ -38,7 +38,7 @@ public class ContactImportService(IContactRepository contacts, TimeProvider cloc
         foreach (var (position, item) in list.Index())
         {
             var contact = Contact.Create(
-                brokerId, item.Name, item.Phone, item.Source ?? Contact.ImportSource, now, isImported: true);
+                brokerId, item.Name, item.Phone, string.IsNullOrWhiteSpace(item.Source) ? Contact.ImportSource : item.Source, now, isImported: true);
             contacts.Add(contact);
             contacts.Add(NextAction.CreateImported(contact.Id, position, now));
             contacts.Add(new AuditEntry

@@ -25,16 +25,17 @@ public class ContactImportTests(CrimoApiFactory factory) : IClassFixture<CrimoAp
 
         var result = await ImportAsync(client,
             new { name = " Maria Exemplo ", phone = "(88) 99999-0001" },
-            new { name = "João Exemplo", phone = "88999990002", source = "Planilha de 2024" });
+            new { name = "João Exemplo", phone = "88999990002", source = "Planilha de 2024" },
+            new { name = "Ana Exemplo", phone = "88999990003", source = " " });
 
-        Assert.Equal((2, 0), Counts(result));
+        Assert.Equal((3, 0), Counts(result));
         Assert.Empty(result.GetProperty("invalid").EnumerateArray());
 
         await using var context = TestDatabase.CreateContext();
         var contacts = await context.Contacts.Where(contact => contact.BrokerId == broker.Id)
             .OrderBy(contact => contact.Phone).ToListAsync(CancellationToken);
-        Assert.Equal(["Maria Exemplo", "João Exemplo"], contacts.Select(contact => contact.Name));
-        Assert.Equal(["Importação", "Planilha de 2024"], contacts.Select(contact => contact.Source));
+        Assert.Equal(["Maria Exemplo", "João Exemplo", "Ana Exemplo"], contacts.Select(contact => contact.Name));
+        Assert.Equal(["Importação", "Planilha de 2024", "Importação"], contacts.Select(contact => contact.Source));
         Assert.All(contacts, contact => Assert.Equal(ConsentStatus.Unknown, contact.Consent));
 
         foreach (var contact in contacts)
@@ -143,6 +144,44 @@ public class ContactImportTests(CrimoApiFactory factory) : IClassFixture<CrimoAp
         Assert.Equal(30, results.Sum(result => Counts(result).Created)
             + responses.Count(response => response.StatusCode == HttpStatusCode.Created));
         Assert.Equal(30, (await ListNamesAsync(client)).Length);
+    }
+
+    [Fact]
+    public async Task Phone_registered_during_the_import_is_counted_as_existing()
+    {
+        var broker = await TestBroker.CreateAsync(factory.Services);
+        using var client = await broker.OpenSessionAsync(factory.CreateClient());
+        await using var context = TestDatabase.CreateContext();
+        await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken);
+        Assert.True(PhoneNumber.TryParse("88999990001", out var phone));
+        context.Add(Contact.Create(broker.Id, "Maria à mão", phone, null, DateTimeOffset.UtcNow));
+        await context.SaveChangesAsync(CancellationToken);
+
+        // O cadastro à mão ainda não apareceu para ninguém: a importação só descobre ao gravar.
+        var import = ImportAsync(client,
+            new { name = "Maria Exemplo", phone = "88999990001" }, new { name = "João Exemplo", phone = "88999990002" });
+        await WaitForBlockedInsertAsync();
+        await transaction.CommitAsync(CancellationToken);
+
+        Assert.Equal((1, 1), Counts(await import));
+        Assert.Equal(["João Exemplo", "Maria à mão"], (await ListNamesAsync(client)).Order());
+        await using var final = TestDatabase.CreateContext();
+        Assert.Equal(1, await final.AuditEntries.CountAsync(
+            entry => entry.BrokerId == broker.Id && entry.Action == "Imported", CancellationToken));
+
+        async Task WaitForBlockedInsertAsync()
+        {
+            await using var watcher = TestDatabase.CreateContext();
+            var backend = await context.Database
+                .SqlQuery<int>($"SELECT pg_backend_pid() AS \"Value\"").SingleAsync(CancellationToken);
+
+            while (!await watcher.Database.SqlQuery<bool>(
+                $"SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE {backend} = ANY (pg_blocking_pids(pid))) AS \"Value\"")
+                .SingleAsync(CancellationToken))
+            {
+                await Task.Delay(20, CancellationToken);
+            }
+        }
     }
 
     [Fact]
