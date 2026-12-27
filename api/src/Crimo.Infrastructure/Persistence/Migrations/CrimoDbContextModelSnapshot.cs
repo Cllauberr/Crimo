@@ -414,6 +414,10 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_inbound_at");
 
+                    b.Property<DateTimeOffset?>("ReadByAiUpTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_by_ai_up_to");
+
                     b.Property<DateTimeOffset?>("ReturnedToAiAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("returned_to_ai_at");

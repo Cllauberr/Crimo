@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Crimo.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(CrimoDbContext))]
-    [Migration("20261227175806_CreateAiSettingsTable")]
-    partial class CreateAiSettingsTable
+    [Migration("20261227180008_AddAiReadingToConversation")]
+    partial class AddAiReadingToConversation
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -377,22 +377,6 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("ai_run", (string)null);
                 });
 
-            modelBuilder.Entity("Crimo.Domain.Conversations.AiSettings", b =>
-                {
-                    b.Property<Guid>("BrokerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("broker_id");
-
-                    b.Property<bool>("IsEnabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_enabled");
-
-                    b.HasKey("BrokerId")
-                        .HasName("pk_ai_settings");
-
-                    b.ToTable("ai_settings", (string)null);
-                });
-
             modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -417,9 +401,9 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_inbound_at");
 
-                    b.Property<DateTimeOffset?>("ReturnedToAiAt")
+                    b.Property<DateTimeOffset?>("ReadByAiUpTo")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("returned_to_ai_at");
+                        .HasColumnName("read_by_ai_up_to");
 
                     b.HasKey("Id")
                         .HasName("pk_conversation");
@@ -953,16 +937,6 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ai_run_conversations_conversation_id");
-                });
-
-            modelBuilder.Entity("Crimo.Domain.Conversations.AiSettings", b =>
-                {
-                    b.HasOne("Crimo.Infrastructure.Identity.Broker", null)
-                        .WithOne()
-                        .HasForeignKey("Crimo.Domain.Conversations.AiSettings", "BrokerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_ai_settings_asp_net_users_broker_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>

@@ -356,6 +356,97 @@ public sealed class AnswerTests(CrimoApiFactory factory) : ConversationTestBase(
     }
 
     [Fact]
+    public async Task Fact_confirmed_while_the_AI_writes_is_not_replaced()
+    {
+        await RunAsync(await ReceiveAsync("aqui em crateus"));
+        var job = await ReceiveAsync("mudei, quero sobral");
+        using var client = await Broker.OpenSessionAsync(Factory.CreateClient());
+        Assistant.BeforeReply = () => ConfirmAsync(client, job, "Crateús");
+        Assistant.Reply = _ => new AssistantReply
+        {
+            Text = "Certo!",
+            Facts = [new ExtractedFact(FactKind.Region, "Sobral", job.MessageId)],
+        };
+
+        await RunAsync(job);
+
+        Assert.Equal([("Crateús", FactStatus.Confirmed), ("Sobral", FactStatus.Conflict)], await FactHistoryAsync(job));
+    }
+
+    [Fact]
+    public async Task Request_to_stop_that_was_undone_is_not_obeyed_again()
+    {
+        var job = await ReceiveAsync("para de me mandar msg por favor");
+        await RunAsync(job);
+        using var client = await Broker.OpenSessionAsync(Factory.CreateClient());
+        await using var context = TestDatabase.CreateContext();
+        var contactId = (await context.Contacts.SingleAsync(item => item.BrokerId == Broker.Id, CancellationToken)).Id;
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        using var consent = await client.PutAsJsonAsync(
+            $"/api/contacts/{contactId}/consent", new { status = "Granted", origin = "Falou por telefone" }, CancellationToken);
+        consent.EnsureSuccessStatusCode();
+
+        await RunAsync(await ReceiveAsync("oi"));
+
+        Assert.Single(Gateway.Sent);
+        Assert.Equal(
+            ConsentStatus.Granted,
+            (await context.Contacts.AsNoTracking().SingleAsync(item => item.Id == contactId, CancellationToken)).Consent);
+    }
+
+    [Fact]
+    public async Task Old_message_does_not_contradict_the_correction_of_the_broker()
+    {
+        var job = await ReceiveAsync("aqui em crateus");
+        await GiveControlAsync(job, ConversationControl.Broker);
+        await RunAsync(job);
+        using var client = await Broker.OpenSessionAsync(Factory.CreateClient());
+        await ConfirmAsync(client, job, "Novo Oriente");
+
+        await RunAsync(await ReceiveAsync("blz"));
+
+        Assert.Equal(
+            [("Crateús", FactStatus.Superseded), ("Novo Oriente", FactStatus.Confirmed)], await FactHistoryAsync(job));
+    }
+
+    [Fact]
+    public async Task Fact_is_declared_only_once_while_the_AI_only_reads()
+    {
+        var job = await ReceiveAsync("tiro uns 3 mil");
+        await GiveControlAsync(job, ConversationControl.Broker);
+        // Lê a conversa inteira toda vez, como um modelo de verdade faria.
+        Assistant.Reply = request => new AssistantReply
+        {
+            Facts = [.. request.History
+                .Where(message => message.Body!.Any(char.IsDigit))
+                .Select(message => new ExtractedFact(FactKind.DeclaredIncome, message.Body!, message.Id))],
+        };
+
+        await RunAsync(job);
+        await RunAsync(await ReceiveAsync("na vdd ganho 2500"));
+        await RunAsync(await ReceiveAsync("blz"));
+        await RunAsync(await ReceiveAsync("ok"));
+
+        Assert.Equal(
+            [("tiro uns 3 mil", FactStatus.Superseded), ("na vdd ganho 2500", FactStatus.Declared)],
+            await FactHistoryAsync(job));
+    }
+
+    [Fact]
+    public async Task Reading_that_was_discarded_does_not_lose_the_facts()
+    {
+        var first = await ReceiveAsync("aqui em crateus");
+        AnswerConversationJob? second = null;
+        Assistant.BeforeReply = async () => second ??= await ReceiveAsync("oi");
+
+        await RunAsync(first);
+        Assert.Empty(await FactHistoryAsync(first));
+        await RunAsync(second!);
+
+        Assert.Equal([("Crateús", FactStatus.Declared)], await FactHistoryAsync(first));
+    }
+
+    [Fact]
     public async Task Broker_sees_who_waits_in_the_day_and_in_the_contact()
     {
         var job = await ReceiveAsync("se eu der 40 mil de entrada vc faz por 90?");
@@ -504,5 +595,32 @@ public sealed class AnswerTests(CrimoApiFactory factory) : ConversationTestBase(
         var error = Assert.ThrowsAny<Exception>(() => production.CreateClient());
 
         Assert.Contains("simulados", error.ToString());
+    }
+
+    /// <summary>Todos os registros, inclusive os substituídos, na ordem em que surgiram.</summary>
+    private static async Task<List<(string Value, FactStatus Status)>> FactHistoryAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var facts = await (
+            from fact in context.ContactFacts
+            join conversation in context.Conversations on fact.ContactId equals conversation.ContactId
+            where conversation.Id == job.ConversationId
+            orderby fact.CreatedAt, fact.Id
+            select fact).ToListAsync(CancellationToken);
+        return [.. facts.Select(fact => (fact.Value, fact.Status))];
+    }
+
+    /// <summary>O corretor confirma ou corrige o único fato da ficha.</summary>
+    private static async Task ConfirmAsync(HttpClient client, AnswerConversationJob job, string value)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var fact = await (
+            from item in context.ContactFacts
+            join conversation in context.Conversations on item.ContactId equals conversation.ContactId
+            where conversation.Id == job.ConversationId
+            select item).SingleAsync(CancellationToken);
+        using var response = await client.PatchAsJsonAsync(
+            $"/api/contacts/{fact.ContactId}/facts/{fact.Id}", new { value }, CancellationToken);
+        response.EnsureSuccessStatusCode();
     }
 }

@@ -62,6 +62,8 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
 
         await using var context = TestDatabase.CreateContext();
         var message = await context.Messages.SingleAsync(message => message.ExternalId == externalId, CancellationToken);
+        // Com a mesma hora, a ordem entre esta mensagem e a resposta seria sorteada.
+        Clock.Advance(TimeSpan.FromSeconds(1));
         return new AnswerConversationJob(message.ConversationId, message.Id);
     }
 

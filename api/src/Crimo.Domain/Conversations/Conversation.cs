@@ -59,6 +59,16 @@ public class Conversation
         return new Handoff { ConversationId = Id, Reason = reason, Summary = Shorten(summary), OpenedAt = now };
     }
 
+    /// <summary>
+    /// Chegada da última mensagem que a IA leu. O que veio até ali já virou fato: lido de novo, pareceria que o
+    /// cliente acabou de repetir (RN-011).
+    /// </summary>
+    public DateTimeOffset? ReadByAiUpTo { get; private set; }
+
+    public void RegisterReading(Message latest) => ReadByAiUpTo = latest.CreatedAt;
+
+    public bool WasReadByAi(Message message) => message.CreatedAt <= ReadByAiUpTo;
+
     /// <summary>Uma mensagem atrasada não encurta a janela.</summary>
     public void RegisterInbound(DateTimeOffset sentAt)
     {

@@ -53,7 +53,7 @@ public class AnswerService(
             return;
         }
 
-        var unanswered = Unanswered(job, target.Conversation, history);
+        var unanswered = Unanswered(job, target, history);
         var hasText = unanswered.Any(message => !string.IsNullOrWhiteSpace(message.Body));
 
         // Com o corretor no comando, a IA ainda lê: guarda os fatos e obedece ao pedido para parar (MC-16).
@@ -123,18 +123,24 @@ public class AnswerService(
     }
 
     /// <summary>
-    /// O que o cliente escreveu depois da última resposta e da devolução. A mensagem do próprio trabalho entra
-    /// sempre: ela pode ter chegado no instante em que o corretor devolvia a conversa, e ninguém a teria visto.
+    /// O que o cliente escreveu depois da última resposta e ninguém tratou. A mensagem do próprio trabalho entra
+    /// sempre: ela pode ter chegado no instante em que o corretor devolvia a conversa, sem que ele a visse.
     /// </summary>
     private static List<Message> Unanswered(
-        AnswerConversationJob job, Conversation conversation, IReadOnlyList<Message> history) =>
+        AnswerConversationJob job, ConversationTarget target, IReadOnlyList<Message> history) =>
         [.. history
             .Reverse()
             .SkipWhile(message => message.Author == MessageAuthor.Broker)
             .TakeWhile(message => message.Author == MessageAuthor.Contact)
-            .Where(message => message.Id == job.MessageId
-                || conversation.ReturnedToAiAt is not { } returnedAt
-                || message.CreatedAt > returnedAt)];
+            .Where(message => message.Id == job.MessageId || !WasHandled(message, target))];
+
+    /// <summary>
+    /// O corretor cuidou dela antes de devolver a conversa, o aceite mudou depois dela, ou a IA já a leu em silêncio.
+    /// </summary>
+    private static bool WasHandled(Message message, ConversationTarget target) =>
+        message.CreatedAt <= target.Conversation.ReturnedToAiAt
+        || message.CreatedAt <= target.Contact.ConsentRecordedAt
+        || (target.Conversation.Control != ConversationControl.Ai && target.Conversation.WasReadByAi(message));
 
     /// <summary>O que o cliente não recebeu não faz parte da conversa, nem conta como resposta.</summary>
     private async Task<IReadOnlyList<Message>> ListHistoryAsync(
@@ -170,6 +176,8 @@ public class AnswerService(
         var reply = await assistant.ReplyAsync(request, cancellationToken);
         var duration = clock.GetElapsedTime(start);
         var answer = Judge(reply, request);
+        var alreadyRead = history.Where(target.Conversation.WasReadByAi).Select(message => message.Id).ToHashSet();
+        answer = answer with { Facts = [.. answer.Facts.Where(fact => !alreadyRead.Contains(fact.MessageId))] };
 
         return (answer, new AiRun
         {
@@ -231,7 +239,9 @@ public class AnswerService(
 
         var now = clock.GetUtcNow();
 
-        if (!IsStillUseful(job, target, await ListHistoryAsync(job, cancellationToken), out var refusal))
+        var history = await ListHistoryAsync(job, cancellationToken);
+
+        if (!IsStillUseful(job, target, history, out var refusal))
         {
             AddRun(AiRunOutcome.Discarded);
             await SaveAsync(cancellationToken);
@@ -245,6 +255,12 @@ public class AnswerService(
 
         var isReadOnly = refusal == SendingRefusal.AiNotInControl;
         AddRun(isReadOnly && answer.Outcome != AiRunOutcome.ConsentRevoked ? AiRunOutcome.ReadOnly : answer.Outcome);
+
+        if (run is not null)
+        {
+            target.Conversation.RegisterReading(history.Last(message => message.Id == job.MessageId));
+        }
+
         await facts.DeclareAsync(target.Contact.Id, answer.Facts, cancellationToken);
 
         if (answer.Outcome == AiRunOutcome.ConsentRevoked)
