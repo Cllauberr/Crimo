@@ -56,19 +56,24 @@ public static partial class WebhookEndpoints
             return TypedResults.Problem(title: "Assinatura inválida.", statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        IReadOnlyList<IncomingBatch> batches;
+        ParsedWebhook webhook;
 
         try
         {
             using var json = JsonDocument.Parse(content);
-            batches = WebhookParser.Parse(json.RootElement);
+            webhook = WebhookParser.Parse(json.RootElement);
         }
         catch (JsonException)
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest);
         }
 
-        foreach (var batch in batches)
+        if (webhook.DiscardedCount > 0)
+        {
+            LogDiscarded(logger, webhook.DiscardedCount);
+        }
+
+        foreach (var batch in webhook.Batches)
         {
             if (await service.ReceiveAsync(batch, cancellationToken) == ReceiveResult.UnknownNumber)
             {
@@ -78,6 +83,9 @@ public static partial class WebhookEndpoints
 
         return TypedResults.Ok();
     }
+
+    [LoggerMessage(LogLevel.Error, "{Count} mensagens do WhatsApp não puderam ser guardadas: falta o remetente ou outro dado essencial.")]
+    private static partial void LogDiscarded(ILogger logger, int count);
 
     [LoggerMessage(LogLevel.Error, "{Count} mensagens chegaram a um número do WhatsApp que não é de nenhum corretor.")]
     private static partial void LogUnknownNumber(ILogger logger, int count);

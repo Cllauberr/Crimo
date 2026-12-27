@@ -5,8 +5,18 @@ namespace Crimo.Infrastructure.WhatsApp;
 /// <summary>Leitura tolerante: campo ausente ou de outro tipo vira vazio, em vez de erro.</summary>
 internal static class JsonElementExtensions
 {
-    public static JsonElement Child(this JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) ? child : default;
+    public static JsonElement Child(this JsonElement element, string name)
+    {
+        try
+        {
+            return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) ? child : default;
+        }
+        catch (InvalidOperationException)
+        {
+            // Há um nome de campo com caractere partido ao meio.
+            return default;
+        }
+    }
 
     public static IEnumerable<JsonElement> Items(this JsonElement element, string name) =>
         element.Child(name) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];
