@@ -17,8 +17,14 @@ public class SimulatedClockTests(CrimoApiFactory factory) : IClassFixture<CrimoA
     [InlineData("Production", "true")]
     public async Task Nobody_changes_the_clock_unless_development_allows_it(string environment, string? isAllowed)
     {
-        await using var api = factory.WithWebHostBuilder(builder => builder
-            .UseEnvironment(environment).UseSetting(SimulatedClock.Setting, isAllowed));
+        await using var api = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(environment);
+            if (isAllowed is not null)
+            {
+                builder.UseSetting(SimulatedClock.Setting, isAllowed);
+            }
+        });
         using var client = api.CreateClient();
 
         using var response = await ChangeAsync(client, DateTimeOffset.UtcNow.AddMonths(2));
