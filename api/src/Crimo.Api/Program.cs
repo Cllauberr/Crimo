@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Crimo.Api;
 using Crimo.Api.Auth;
 using Crimo.Api.Contacts;
@@ -15,7 +14,7 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
+    options.SerializerOptions.Converters.Add(new EnumNameConverter()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ContactService>();
 builder.Services.AddInfrastructure(builder.Configuration);

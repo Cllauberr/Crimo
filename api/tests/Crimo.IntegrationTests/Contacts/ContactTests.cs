@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Crimo.Api.Auth;
 using Crimo.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -244,14 +243,7 @@ public class ContactTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
         Assert.DoesNotContain("Maria", JsonSerializer.Serialize(entries));
     }
 
-    private async Task<HttpClient> LogInAsync()
-    {
-        var broker = await TestBroker.CreateAsync(factory.Services);
-        var client = factory.CreateClient();
-        var session = await broker.LoginAsync(client);
-        client.DefaultRequestHeaders.Add(CsrfMiddleware.HeaderName, session.CsrfToken);
-        return client;
-    }
+    private Task<HttpClient> LogInAsync() => TestBroker.OpenSessionAsync(factory);
 
     private static async Task<Guid> CreateAsync(HttpClient client, string name, string phone)
     {

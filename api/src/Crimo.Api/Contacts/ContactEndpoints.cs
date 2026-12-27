@@ -20,6 +20,7 @@ public static class ContactEndpoints
         group.MapPost("/", CreateAsync);
         group.MapGet("/{contactId:guid}", GetAsync);
         group.MapPatch("/{contactId:guid}", UpdateAsync);
+        group.MapPut("/{contactId:guid}/stage", ChangeStageAsync);
     }
 
     private static async Task<Ok<ContactPageResponse>> ListAsync(
@@ -79,6 +80,24 @@ public static class ContactEndpoints
         return ToResponse(result, TypedResults.Ok);
     }
 
+    private static async Task<IResult> ChangeStageAsync(
+        Guid contactId,
+        StageChangeRequest request,
+        ClaimsPrincipal user,
+        ContactService service,
+        CancellationToken cancellationToken)
+    {
+        if (request.Stage is Stage.Lost && string.IsNullOrWhiteSpace(request.LostReason))
+        {
+            return InvalidField("lostReason", "Informe o motivo da perda.");
+        }
+
+        var result = await service.ChangeStageAsync(
+            user.GetBrokerId(), contactId, request.Stage!.Value, request.LostReason, cancellationToken);
+
+        return ToResponse(result, TypedResults.Ok);
+    }
+
     private static IResult ToResponse(SaveContactResult result, Func<ContactResponse, IResult> onSaved) => result switch
     {
         SaveContactResult.Saved saved => onSaved(ContactResponse.From(saved.Contact)),
@@ -90,6 +109,8 @@ public static class ContactEndpoints
         _ => throw new UnreachableException(),
     };
 
-    private static ValidationProblem InvalidPhone() => TypedResults.ValidationProblem(
-        new Dictionary<string, string[]> { ["phone"] = ["Informe o telefone com DDD."] });
+    private static ValidationProblem InvalidPhone() => InvalidField("phone", "Informe o telefone com DDD.");
+
+    private static ValidationProblem InvalidField(string field, string message) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 }

@@ -17,6 +17,7 @@ internal class ContactConfiguration : IEntityTypeConfiguration<Contact>
         builder.Property(contact => contact.Phone).HasColumnName("phone_e164").HasMaxLength(16);
         builder.Property(contact => contact.Source).HasMaxLength(Contact.SourceMaxLength);
         builder.Property(contact => contact.Stage).HasConversion<string>().HasMaxLength(20);
+        builder.Property(contact => contact.LostReason).HasMaxLength(Contact.LostReasonMaxLength);
         builder.HasOne<Broker>().WithMany().HasForeignKey(contact => contact.BrokerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(contact => new { contact.BrokerId, contact.Phone }).IsUnique().HasDatabaseName(UniquePhoneIndex);
     }

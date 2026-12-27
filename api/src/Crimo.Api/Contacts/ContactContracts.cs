@@ -28,6 +28,13 @@ public record ContactUpdateRequest(
     [property: PlainText]
     string? Source);
 
+public record StageChangeRequest(
+    [property: Required(ErrorMessage = "Informe a etapa.")]
+    Stage? Stage,
+    [property: MaxLength(Contact.LostReasonMaxLength, ErrorMessage = "Motivo longo demais.")]
+    [property: PlainText]
+    string? LostReason);
+
 public record ContactResponse(
     Guid Id,
     string? Name,
@@ -38,9 +45,9 @@ public record ContactResponse(
     string Consent,
     DateTimeOffset? LastMessageAt)
 {
-    // Motivo da perda, aceite e mensagens chegam com T-010, T-020 e T-016.
+    // Aceite e mensagens chegam com T-020 e T-016.
     public static ContactResponse From(Contact contact) =>
-        new(contact.Id, contact.Name, contact.Phone, contact.Source, contact.Stage, null, "Unknown", null);
+        new(contact.Id, contact.Name, contact.Phone, contact.Source, contact.Stage, contact.LostReason, "Unknown", null);
 }
 
 public record ContactPageResponse(IReadOnlyList<ContactResponse> Items, Guid? NextCursor);

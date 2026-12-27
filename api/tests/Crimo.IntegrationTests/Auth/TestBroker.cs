@@ -24,6 +24,16 @@ public sealed record TestBroker(Guid Id, string Email, string Password)
         return new TestBroker(broker.Id, email, password);
     }
 
+    /// <summary>Um corretor novo, já dentro do sistema e com o código anti-CSRF.</summary>
+    public static async Task<HttpClient> OpenSessionAsync(CrimoApiFactory factory)
+    {
+        var broker = await CreateAsync(factory.Services);
+        var client = factory.CreateClient();
+        var session = await broker.LoginAsync(client);
+        client.DefaultRequestHeaders.Add(CsrfMiddleware.HeaderName, session.CsrfToken);
+        return client;
+    }
+
     public async Task<SessionResponse> LoginAsync(HttpClient client)
     {
         var cancellationToken = TestContext.Current.CancellationToken;

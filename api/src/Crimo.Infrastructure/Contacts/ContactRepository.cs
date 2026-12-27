@@ -16,6 +16,17 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
         context.Contacts.SingleOrDefaultAsync(
             contact => contact.BrokerId == brokerId && contact.Id == contactId, cancellationToken);
 
+    public async Task<Contact?> FindForUpdateAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken)
+    {
+        await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var found = await context.Contacts
+            .FromSql($"SELECT * FROM contact WHERE broker_id = {brokerId} AND id = {contactId} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+
+        return found.SingleOrDefault();
+    }
+
     public Task<Guid?> FindIdByPhoneAsync(Guid brokerId, string phone, CancellationToken cancellationToken) =>
         context.Contacts
             .Where(contact => contact.BrokerId == brokerId && contact.Phone == phone)
@@ -58,6 +69,8 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
 
     public void Add(Contact contact) => context.Contacts.Add(contact);
 
+    public void Add(StageChange change) => context.StageChanges.Add(change);
+
     public void Add(AuditEntry entry) => context.AuditEntries.Add(entry);
 
     public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
@@ -65,6 +78,12 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
         try
         {
             await context.SaveChangesAsync(cancellationToken);
+
+            if (context.Database.CurrentTransaction is { } transaction)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
             return true;
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
