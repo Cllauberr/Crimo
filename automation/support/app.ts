@@ -3,12 +3,16 @@ import { fileURLToPath } from 'node:url'
 
 /** O mesmo endereço que a tela usa para falar com a API. */
 export const apiUrl = 'http://localhost:5080'
+export const webUrl = 'http://localhost:5173'
 
 const apiFolder = fileURLToPath(new URL('../../api/', import.meta.url))
 const apiProject = fileURLToPath(new URL('../../api/src/Crimo.Api/', import.meta.url))
 const apiProgram = `${apiProject}bin/Debug/net10.0/Crimo.Api.dll`
 
 export const apiCommand = `dotnet "${apiProgram}"`
+
+/** A versão que vai para publicação, já compilada, e não a de desenvolvimento. */
+export const webCommand = 'npm --prefix ../web run preview -- --port 5173 --strictPort'
 
 let environment: Record<string, string> | undefined
 

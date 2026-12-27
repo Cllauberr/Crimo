@@ -1,5 +1,14 @@
 import { defineConfig } from '@playwright/test'
-import { apiCommand, apiEnvironment, apiUrl } from './support/app'
+import { apiCommand, apiEnvironment, apiUrl, webCommand, webUrl } from './support/app'
+
+// O Edge já vem no Windows e nas máquinas do GitHub, então não é preciso baixar um navegador.
+const browser = {
+  baseURL: webUrl,
+  channel: 'msedge',
+  locale: 'pt-BR',
+  screenshot: 'only-on-failure',
+} as const
+const phone = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true } as const
 
 export default defineConfig({
   // A fila da API atende uma conversa por vez: muitos testes juntos esperariam uns pelos outros.
@@ -11,7 +20,16 @@ export default defineConfig({
   // Criar o corretor abre um programa à parte, lento com a máquina ocupada.
   timeout: 60_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  projects: [{ name: 'api', testDir: 'api', use: { baseURL: apiUrl } }],
+  projects: [
+    { name: 'api', testDir: 'api', use: { baseURL: apiUrl } },
+    // A menor largura que a tela precisa atender (RNF-005).
+    { name: 'celular', testDir: 'web', use: { ...browser, ...phone } },
+    {
+      name: 'computador',
+      testDir: 'web',
+      use: { ...browser, viewport: { width: 1280, height: 800 } },
+    },
+  ],
   webServer: [
     {
       name: 'API',
@@ -21,5 +39,6 @@ export default defineConfig({
       // Uma API já aberta pode estar no banco de desenvolvimento.
       reuseExistingServer: false,
     },
+    { name: 'Tela', command: webCommand, url: webUrl, reuseExistingServer: false },
   ],
 })
