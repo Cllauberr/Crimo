@@ -1,2 +1,18 @@
 # Documentação de planejamento: fica só no computador, não vai para o GitHub
 /crm-imobiliario/
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+
+# Ferramentas de edição
+.vs/
+.idea/
+
+# Senhas e configurações locais
+.env
+.env.*
+!.env.example
+appsettings.Local.json

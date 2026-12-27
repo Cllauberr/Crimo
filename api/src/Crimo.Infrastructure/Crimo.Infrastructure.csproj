@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Crimo.Application\Crimo.Application.csproj" />
+  </ItemGroup>
+</Project>

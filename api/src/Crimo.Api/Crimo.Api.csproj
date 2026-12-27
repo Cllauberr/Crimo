@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Crimo.Application\Crimo.Application.csproj" />
+    <ProjectReference Include="..\Crimo.Infrastructure\Crimo.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
