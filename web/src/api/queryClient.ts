@@ -22,10 +22,14 @@ export function createQueryClient() {
   return queryClient
 }
 
-/** Volta para a entrada e apaga da memória os dados dos clientes. */
+/** Volta para a entrada. Quem apaga os dados é `RequireSession`, depois de fechar as telas. */
 export function endSession(queryClient: QueryClient) {
   setCsrfToken(undefined)
   queryClient.setQueryData(sessionKey, null)
+}
+
+/** Apaga da memória os dados dos clientes. Uma tela ainda aberta pediria tudo de novo. */
+export function forgetData(queryClient: QueryClient) {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] })
 }
 

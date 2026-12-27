@@ -1,4 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { forgetData } from '../api/queryClient'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useSession } from './session'
 
@@ -6,6 +9,12 @@ import { useSession } from './session'
 export function RequireSession() {
   const session = useSession()
   const location = useLocation()
+  const queryClient = useQueryClient()
+  const isLoggedOut = session.data === null
+
+  useEffect(() => {
+    if (isLoggedOut) forgetData(queryClient)
+  }, [isLoggedOut, queryClient])
 
   if (session.isPending) {
     return (
