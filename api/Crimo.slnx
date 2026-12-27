@@ -6,6 +6,7 @@
     <Project Path="src/Crimo.Infrastructure/Crimo.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Crimo.IntegrationTests/Crimo.IntegrationTests.csproj" />
     <Project Path="tests/Crimo.UnitTests/Crimo.UnitTests.csproj" />
   </Folder>
 </Solution>
