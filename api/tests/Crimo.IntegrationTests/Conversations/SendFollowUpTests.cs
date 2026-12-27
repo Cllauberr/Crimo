@@ -69,6 +69,8 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
     [InlineData("com o corretor", "com você")]
     [InlineData("IA desligada", "desligada")]
     [InlineData("sem modelo", "modelo aprovado")]
+    [InlineData("perdido", "Perdido")]
+    [InlineData("venda concluída", "Venda concluída")]
     public async Task What_the_system_can_not_send_becomes_a_task_of_the_day(string problem, string reason)
     {
         var action = await PrepareAsync(withConsent: problem != "sem aceite");
@@ -89,6 +91,7 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
     [InlineData("recusa")]
     [InlineData("com o corretor")]
     [InlineData("IA desligada")]
+    [InlineData("perdido")]
     public async Task Situation_is_checked_again_right_before_the_message_leaves(string problem)
     {
         var action = await PrepareAsync();
@@ -147,6 +150,44 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
         Assert.Empty(Gateway.Sent);
         Assert.Equal(BrokerCalendar.NextSendingTime(Clock.GetUtcNow()), Assert.Single(next));
         Assert.True(next[0] > Clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task Message_delayed_until_the_night_leaves_once_in_the_morning()
+    {
+        var action = await PrepareAsync();
+        await ArriveAsync(action);
+        await RunFollowUpAsync(action);
+        Clock.Advance(TimeSpan.FromHours(14));
+
+        await DeliverAsync();
+
+        Assert.Empty(Gateway.Sent);
+        var opening = BrokerCalendar.NextSendingTime(Clock.GetUtcNow());
+        var conversationId = await ConversationIdAsync();
+        var jobs = await JobsAsync(SendTemplateJob.Type, conversationId);
+        Assert.Equal(2, jobs.Count);
+        Assert.Contains(jobs, job => job.RunAt == opening);
+
+        Clock.Advance(opening - Clock.GetUtcNow());
+        await DeliverAsync();
+
+        Assert.Single(Gateway.Sent);
+    }
+
+    [Fact]
+    public async Task Message_that_waited_does_not_interrupt_who_came_back()
+    {
+        var action = await PrepareAsync();
+        await ArriveAsync(action);
+        await RunFollowUpAsync(action);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        await ReceiveAsync("oi, voltei");
+
+        await DeliverAsync();
+
+        Assert.Empty(Gateway.Sent);
+        Assert.DoesNotContain(await ActionsAsync(action.ContactId), item => item.Note?.Contains("não saiu") == true);
     }
 
     [Fact]
@@ -235,6 +276,11 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
             case "sem modelo":
                 Gateway.Templates.Clear();
                 break;
+            case "perdido":
+            case "venda concluída":
+                (await context.Contacts.SingleAsync(item => item.Id == contactId, CancellationToken)).MoveTo(
+                    problem == "perdido" ? Stage.Lost : Stage.Won, "Teste", AuditActor.Broker, Clock.GetUtcNow());
+                break;
             case "recusa":
                 (await context.Contacts.SingleAsync(item => item.Id == contactId, CancellationToken))
                     .RegisterConsent(ConsentStatus.Revoked, "Teste", Clock.GetUtcNow());
@@ -253,16 +299,19 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
         return [.. (await JobsAsync(FollowUpJob.Type, action.Id)).Where(job => !before.Contains(job.Id)).Select(job => job.RunAt)];
     }
 
-    private async Task DeliverAsync(bool giveUp = false)
+    private async Task<Guid> ConversationIdAsync()
     {
         await using var context = TestDatabase.CreateContext();
-        var conversationId = await (
+        return await (
             from conversation in context.Conversations
             join contact in context.Contacts on conversation.ContactId equals contact.Id
             where contact.BrokerId == Broker.Id
             select conversation.Id).SingleAsync(CancellationToken);
+    }
 
-        foreach (var job in await JobsAsync(SendTemplateJob.Type, conversationId))
+    private async Task DeliverAsync(bool giveUp = false)
+    {
+        foreach (var job in await JobsAsync(SendTemplateJob.Type, await ConversationIdAsync()))
         {
             var payload = JsonSerializer.Deserialize<JsonElement>(job.Payload);
             await UseAsync(SendTemplateJob.Type, handler => giveUp

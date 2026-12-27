@@ -218,7 +218,9 @@ public class AnswerService(
         {
             (null, true) => new Answer(reply.Text, Handoff: null, AiRunOutcome.Answered) { FollowUpOn = reply.FollowUpOn },
             (null, false) => Answer.Blocked,
-            ({ } handoff, _) => new Answer(isSafe ? reply.Text : HandoffNotice, handoff, AiRunOutcome.HandedOff),
+            ({ } handoff, _) => isSafe
+                ? new Answer(reply.Text, handoff, AiRunOutcome.HandedOff) { FollowUpOn = reply.FollowUpOn }
+                : new Answer(HandoffNotice, handoff, AiRunOutcome.HandedOff),
         };
 
         // Fato sem uma mensagem do cliente por trás é invenção (RF-004).
@@ -238,10 +240,10 @@ public class AnswerService(
         reply.Consent == ConsentStatus.Granted
         && day > request.Today
         && NextAction.IsValidDueDate(BrokerCalendar.MorningOf(day), BrokerCalendar.MorningOf(request.Today))
-        && DateMention.IsIn(reply.Text, day)
+        && DateMention.IsIn(reply.Text, day, request.Today)
         && request.History.LastOrDefault(message => !message.NeedsAnswer) is { } proposal
         && proposal.Author != MessageAuthor.Contact
-        && DateMention.IsIn(proposal.Body, day);
+        && DateMention.IsIn(proposal.Body, day, request.Today);
 
     /// <summary>
     /// Confere tudo de novo com a conversa travada, porque a IA demora e a situação pode ter mudado.

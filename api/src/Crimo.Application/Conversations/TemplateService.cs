@@ -17,6 +17,9 @@ public class TemplateService(
     /// <summary>Quantos modelos seguidos sem resposta. Hipótese, até a Q-23.</summary>
     private const int MaxUnanswered = 2;
 
+    /// <summary>Quantas mensagens olhar para saber se o cliente voltou a escrever.</summary>
+    private const int RecentLimit = 20;
+
     /// <summary>Por que o sistema não pode enviar agora, em palavras para o corretor. Vazio quando pode.</summary>
     public async Task<string?> FindObstacleAsync(ConversationTarget target, CancellationToken cancellationToken) =>
         FindObstacle(target)
@@ -65,6 +68,22 @@ public class TemplateService(
             return;
         }
 
+        var recent = await conversations.ListRecentAsync(job.ConversationId, RecentLimit, cancellationToken);
+
+        if (recent.Any(item => item.Author == MessageAuthor.Contact && item.CreatedAt > message.CreatedAt))
+        {
+            // O cliente já voltou a conversar, e o modelo atravessaria a conversa.
+            await conversations.MarkFailedAsync(message.Id, cancellationToken);
+            return;
+        }
+
+        // O servidor pode ter parado, ou as novas tentativas podem ter passado do horário (RN-019).
+        if (BrokerCalendar.NextSendingTime(clock.GetUtcNow()) is var opening && opening > clock.GetUtcNow())
+        {
+            await PostponeAsync(job, opening, cancellationToken);
+            return;
+        }
+
         await sender.SendAsync(target, message, cancellationToken);
     }
 
@@ -91,6 +110,18 @@ public class TemplateService(
         await conversations.CommitAsync(cancellationToken);
     }
 
+    private async Task PostponeAsync(SendTemplateJob job, DateTimeOffset runAt, CancellationToken cancellationToken)
+    {
+        if (await conversations.LockTargetAsync(job.ConversationId, cancellationToken) is null)
+        {
+            return;
+        }
+
+        jobs.Add(SendTemplateJob.Type, job, runAt);
+        await conversations.SaveAsync(cancellationToken);
+        await conversations.CommitAsync(cancellationToken);
+    }
+
     public static string NoteFor(string reason) => $"Retomar a conversa: a mensagem automática não saiu. {reason}";
 
     private static string? FindObstacle(ConversationTarget target)
@@ -103,6 +134,12 @@ public class TemplateService(
         if (target.PhoneNumberId is null)
         {
             return "Falta ligar o número do WhatsApp.";
+        }
+
+        // Hipótese: quem já comprou ou desistiu só volta a ser procurado pelo corretor.
+        if (target.Contact.Stage is Stage.Won or Stage.Lost)
+        {
+            return "O cliente está em Venda concluída ou Perdido.";
         }
 
         return SendingPolicy.CheckTemplate(MessageAuthor.Ai, target.Contact, target.Conversation) switch
