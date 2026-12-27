@@ -1,0 +1,95 @@
+using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
+using System.Security.Claims;
+using Crimo.Api.Auth;
+using Crimo.Application.Contacts;
+using Crimo.Domain.Contacts;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Crimo.Api.Contacts;
+
+public static class ContactEndpoints
+{
+    private const string Route = "/api/contacts";
+
+    public static void MapContactEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var group = routes.MapGroup(Route);
+
+        group.MapGet("/", ListAsync);
+        group.MapPost("/", CreateAsync);
+        group.MapGet("/{contactId:guid}", GetAsync);
+        group.MapPatch("/{contactId:guid}", UpdateAsync);
+    }
+
+    private static async Task<Ok<ContactPageResponse>> ListAsync(
+        ClaimsPrincipal user,
+        ContactService service,
+        CancellationToken cancellationToken,
+        [MaxLength(200, ErrorMessage = "Busca longa demais.")][PlainText] string? search = null,
+        [EnumDataType(typeof(Stage), ErrorMessage = "Etapa desconhecida.")] Stage? stage = null,
+        Guid? cursor = null,
+        [Range(1, 100, ErrorMessage = "Peça de 1 a 100 clientes.")] int limit = 30)
+    {
+        var page = await service.ListAsync(
+            user.GetBrokerId(), new ContactFilter(search, stage, cursor), limit, cancellationToken);
+
+        return TypedResults.Ok(new ContactPageResponse([.. page.Items.Select(ContactResponse.From)], page.NextCursor));
+    }
+
+    private static async Task<IResult> CreateAsync(
+        ContactCreateRequest request, ClaimsPrincipal user, ContactService service, CancellationToken cancellationToken)
+    {
+        if (!PhoneNumber.TryParse(request.Phone, out var phone))
+        {
+            return InvalidPhone();
+        }
+
+        var result = await service.CreateAsync(
+            user.GetBrokerId(), request.Name!, phone, request.Source, cancellationToken);
+
+        return ToResponse(result, contact => TypedResults.Created($"{Route}/{contact.Id}", contact));
+    }
+
+    private static async Task<Results<Ok<ContactDetailResponse>, NotFound>> GetAsync(
+        Guid contactId, ClaimsPrincipal user, IContactRepository contacts, CancellationToken cancellationToken)
+    {
+        var contact = await contacts.FindAsync(user.GetBrokerId(), contactId, cancellationToken);
+
+        return contact is null ? TypedResults.NotFound() : TypedResults.Ok(ContactDetailResponse.From(contact));
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid contactId,
+        ContactUpdateRequest request,
+        ClaimsPrincipal user,
+        ContactService service,
+        CancellationToken cancellationToken)
+    {
+        PhoneNumber? phone = null;
+
+        if (request.Phone is not null && !PhoneNumber.TryParse(request.Phone, out phone))
+        {
+            return InvalidPhone();
+        }
+
+        var result = await service.UpdateAsync(
+            user.GetBrokerId(), contactId, request.Name, phone, request.Source, cancellationToken);
+
+        return ToResponse(result, TypedResults.Ok);
+    }
+
+    private static IResult ToResponse(SaveContactResult result, Func<ContactResponse, IResult> onSaved) => result switch
+    {
+        SaveContactResult.Saved saved => onSaved(ContactResponse.From(saved.Contact)),
+        SaveContactResult.PhoneInUse inUse => TypedResults.Problem(
+            title: "Este telefone já está cadastrado.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["contactId"] = inUse.ContactId }),
+        SaveContactResult.NotFound => TypedResults.NotFound(),
+        _ => throw new UnreachableException(),
+    };
+
+    private static ValidationProblem InvalidPhone() => TypedResults.ValidationProblem(
+        new Dictionary<string, string[]> { ["phone"] = ["Informe o telefone com DDD."] });
+}

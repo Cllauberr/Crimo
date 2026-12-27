@@ -1,0 +1,59 @@
+using System.ComponentModel.DataAnnotations;
+using Crimo.Domain.Contacts;
+
+namespace Crimo.Api.Contacts;
+
+public record ContactCreateRequest(
+    [property: Required(ErrorMessage = "Informe o nome.")]
+    [property: MaxLength(Contact.NameMaxLength, ErrorMessage = "Nome longo demais.")]
+    [property: PlainText]
+    string? Name,
+    [property: Required(ErrorMessage = "Informe o telefone.")]
+    string? Phone,
+    [property: MaxLength(Contact.SourceMaxLength, ErrorMessage = "Origem longa demais.")]
+    [property: PlainText]
+    string? Source);
+
+/// <summary>Campo ausente fica como está.</summary>
+public record ContactUpdateRequest(
+    [property: MinLength(1, ErrorMessage = "Informe o nome.")]
+    [property: MaxLength(Contact.NameMaxLength, ErrorMessage = "Nome longo demais.")]
+    [property: RegularExpression(@".*\S.*", ErrorMessage = "Informe o nome.")]
+    [property: PlainText]
+    string? Name,
+    string? Phone,
+    [property: MinLength(1, ErrorMessage = "Informe a origem.")]
+    [property: MaxLength(Contact.SourceMaxLength, ErrorMessage = "Origem longa demais.")]
+    [property: RegularExpression(@".*\S.*", ErrorMessage = "Informe a origem.")]
+    [property: PlainText]
+    string? Source);
+
+public record ContactResponse(
+    Guid Id,
+    string? Name,
+    string Phone,
+    string Source,
+    Stage Stage,
+    string? LostReason,
+    string Consent,
+    DateTimeOffset? LastMessageAt)
+{
+    // Motivo da perda, aceite e mensagens chegam com T-010, T-020 e T-016.
+    public static ContactResponse From(Contact contact) =>
+        new(contact.Id, contact.Name, contact.Phone, contact.Source, contact.Stage, null, "Unknown", null);
+}
+
+public record ContactPageResponse(IReadOnlyList<ContactResponse> Items, Guid? NextCursor);
+
+public record ConversationResponse(string Control, DateTimeOffset? WindowClosesAt, object? OpenHandoff);
+
+/// <summary>Ficha do cliente. Conversa, fatos e próximas ações ficam vazios até as tarefas que os criam.</summary>
+public record ContactDetailResponse(
+    ContactResponse Contact,
+    ConversationResponse Conversation,
+    IReadOnlyList<object> Facts,
+    IReadOnlyList<object> NextActions)
+{
+    public static ContactDetailResponse From(Contact contact) =>
+        new(ContactResponse.From(contact), new ConversationResponse("Ai", null, null), [], []);
+}
