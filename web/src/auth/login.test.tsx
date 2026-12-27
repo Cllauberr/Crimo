@@ -1,54 +1,7 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
-import { createQueryClient } from '../api/queryClient'
-import { App } from '../App'
-
-const session = {
-  brokerId: '0197a1c0-0000-7000-8000-000000000001',
-  name: 'Corretor Exemplo',
-  csrfToken: 'codigo-de-teste',
-}
-const loggedOut = () =>
-  Response.json({ title: 'Entre na sua conta.', status: 401 }, { status: 401 })
-const loggedIn = () => Response.json(session)
-
-type Answers = Record<string, () => Response | Promise<Response>>
-
-function openApp(path: string, answers: Answers) {
-  const requests: Request[] = []
-  vi.stubGlobal('fetch', async (request: Request) => {
-    requests.push(request.clone())
-    const answer = answers[`${request.method} ${new URL(request.url).pathname}`]
-    if (!answer) throw new Error(`Sem resposta para ${request.method} ${request.url}`)
-    return answer()
-  })
-  const queryClient = createQueryClient()
-  queryClient.setDefaultOptions({
-    ...queryClient.getDefaultOptions(),
-    queries: { ...queryClient.getDefaultOptions().queries, retry: false },
-  })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-        <CurrentAddress />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  return { requests, queryClient }
-}
-
-function CurrentAddress() {
-  const { pathname, search } = useLocation()
-  return <output data-testid="address">{pathname + search}</output>
-}
-
-afterEach(() => {
-  window.dispatchEvent(new Event('online'))
-})
+import { expect, test } from 'vitest'
+import { loggedIn, loggedOut, openApp, session } from '../test-app'
 
 async function fillAndSubmit() {
   await userEvent.type(await screen.findByLabelText('E-mail'), 'corretor@exemplo.test')

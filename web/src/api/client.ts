@@ -26,15 +26,20 @@ type Problem = Partial<components['schemas']['Problem']>
 
 /** Erro com texto pronto para mostrar ao corretor. */
 export class ApiError extends Error {
+  readonly status: number
   readonly detail: string | undefined
   readonly fields: Record<string, string[] | undefined>
+  /** No telefone repetido, o cadastro que já usa o número. */
+  readonly contactId: string | undefined
 
-  constructor(body: unknown) {
+  constructor(body: unknown, status: number) {
     // Sem a API no ar, quem responde é o servidor da página, com um corpo que não é do contrato.
     const problem: Problem = typeof body === 'object' && body !== null ? body : {}
     super(problem.title ?? 'O sistema não respondeu. Tente de novo em instantes.')
+    this.status = status
     this.detail = problem.detail
     this.fields = problem.errors ?? {}
+    this.contactId = problem.contactId
   }
 }
 
@@ -48,6 +53,6 @@ export function describeError(error: Error) {
     }
   }
 
-  const { message, detail, fields } = error instanceof ApiError ? error : new ApiError(undefined)
+  const { message, detail, fields } = error instanceof ApiError ? error : new ApiError(undefined, 0)
   return { title: message, detail, fields }
 }
