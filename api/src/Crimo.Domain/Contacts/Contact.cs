@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Crimo.Domain.Audit;
 
 namespace Crimo.Domain.Contacts;
@@ -36,6 +38,11 @@ public class Contact
     /// <summary>Preenchido só enquanto o cliente está em <see cref="Stage.Lost"/>.</summary>
     public string? LostReason { get; private set; }
 
+    /// <summary>Código da pessoa no WhatsApp, que chega mesmo quando ela não mostra o número (ADR-0008).</summary>
+    public string? WhatsAppUserId { get; private set; }
+
+    public DateTimeOffset? LastMessageAt { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private init; }
 
     public static Contact Create(Guid brokerId, string? name, PhoneNumber? phone, string? source, DateTimeOffset now)
@@ -60,6 +67,27 @@ public class Contact
         Source = source?.Trim() ?? Source;
 
         return before != (Name, Phone, Source);
+    }
+
+    /// <summary>Completa o que falta no cadastro. O nome e o telefone que o corretor já tem não mudam.</summary>
+    public void IdentifyOnWhatsApp(string? userId, PhoneNumber? phone, string? profileName)
+    {
+        WhatsAppUserId = userId ?? WhatsAppUserId;
+        Phone ??= phone?.Value;
+
+        if (Name is null)
+        {
+            Rename(CleanProfileName(profileName));
+        }
+    }
+
+    /// <summary>Uma mensagem que chega atrasada não faz a data voltar.</summary>
+    public void RegisterMessage(DateTimeOffset sentAt)
+    {
+        if (LastMessageAt is null || sentAt > LastMessageAt)
+        {
+            LastMessageAt = sentAt;
+        }
     }
 
     /// <summary>Devolve a passagem para o histórico, ou nada quando a etapa é a mesma.</summary>
@@ -87,6 +115,23 @@ public class Contact
         };
         Stage = stage;
         return change;
+    }
+
+    /// <summary>A pessoa escreve o que quiser no perfil: some o que o cadastro manual também recusa.</summary>
+    private static string? CleanProfileName(string? name)
+    {
+        var allowed = (name ?? string.Empty).EnumerateRunes().Where(rune =>
+            Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.OtherNotAssigned));
+        var text = string.Concat(allowed).Trim();
+
+        if (text.Length > NameMaxLength)
+        {
+            // Não corta um emoji ao meio.
+            var end = char.IsHighSurrogate(text[NameMaxLength - 1]) ? NameMaxLength - 1 : NameMaxLength;
+            text = text[..end].TrimEnd();
+        }
+
+        return text.Length == 0 ? null : text;
     }
 
     private void Rename(string? name)
