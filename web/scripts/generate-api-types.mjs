@@ -13,11 +13,13 @@ const usedPaths = [
   '/api/contacts/{contactId}/stage',
   '/api/contacts/{contactId}/next-actions',
   '/api/contacts/{contactId}/messages',
+  '/api/contacts/{contactId}/control',
   '/api/next-actions/{actionId}',
   '/api/properties',
   '/api/properties/{propertyId}',
   '/api/faqs',
   '/api/faqs/{faqId}',
+  '/api/settings/ai',
 ]
 
 const contract = parse(await readFile(process.argv[2], 'utf8'))

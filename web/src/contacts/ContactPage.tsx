@@ -28,7 +28,7 @@ export function ContactPage() {
     )
   }
 
-  const { contact, nextActions } = detail.data
+  const { contact, conversation, nextActions } = detail.data
 
   return (
     <main key={contactId} className="flex flex-col gap-8 p-4">
@@ -61,7 +61,7 @@ export function ContactPage() {
 
       <StageSection contact={contact} />
       <NextActionsSection contact={contact} actions={nextActions} />
-      <ConversationSection contactId={contact.id} />
+      <ConversationSection contactId={contact.id} conversation={conversation} />
     </main>
   )
 }

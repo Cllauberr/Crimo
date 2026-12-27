@@ -1,8 +1,11 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router'
 import { formatDateTime } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
-import { useMessages, type Message } from './messages'
+import { ConversationControl } from './ConversationControl'
+import { MessageForm } from './MessageForm'
+import { useMessages, type Conversation, type Message } from './messages'
 
 const authorLabels: Record<Message['author'], string> = {
   Contact: 'Cliente',
@@ -26,12 +29,24 @@ const statusLabels: Record<Message['status'], string> = {
   Failed: 'Não enviada',
 }
 
-/** Histórico da conversa pelo WhatsApp (RF-001, RF-016). */
-export function ConversationSection({ contactId }: { contactId: string }) {
+type ConversationSectionProps = { contactId: string; conversation: Conversation }
+
+/** Conversa pelo WhatsApp: histórico, quem responde e a resposta do corretor (RF-001, RF-006, RF-007). */
+export function ConversationSection({ contactId, conversation }: ConversationSectionProps) {
   const list = useMessages(contactId)
+  const title = useRef<HTMLHeadingElement>(null)
+  const { hash } = useLocation()
+  const { windowClosesAt } = conversation
   const box = useRef<HTMLDivElement>(null)
   // A API manda da mais nova para a mais antiga; a leitura é na ordem da conversa.
   const messages = list.data?.pages.flatMap((page) => page.items).reverse() ?? []
+
+  // Quem vem de uma conversa transferida quer ver a conversa, e não o topo da ficha.
+  useEffect(() => {
+    if (hash !== '#conversa') return
+    title.current?.scrollIntoView()
+    title.current?.focus({ preventScroll: true })
+  }, [hash])
 
   async function showOlder() {
     await list.fetchNextPage()
@@ -41,9 +56,12 @@ export function ConversationSection({ contactId }: { contactId: string }) {
 
   return (
     <section aria-labelledby="conversation-title" className="flex flex-col gap-3">
-      <h2 id="conversation-title" className="text-lg font-bold">
+      <h2 id="conversation-title" ref={title} tabIndex={-1} className="text-lg font-bold">
         Conversa
       </h2>
+      {windowClosesAt && (
+        <ConversationControl contactId={contactId} conversation={conversation} title={title} />
+      )}
 
       {list.isPending && <p role="status">Carregando…</p>}
       {list.error && <ErrorMessage error={list.error} onRetry={() => list.refetch()} />}
@@ -80,8 +98,22 @@ export function ConversationSection({ contactId }: { contactId: string }) {
           </div>
         </div>
       )}
+
+      {windowClosesAt &&
+        (hasPassed(windowClosesAt) ? (
+          <p className="rounded-lg bg-stone-100 p-3">
+            Passaram 24 horas da última mensagem do cliente, e o WhatsApp não aceita mais texto
+            livre. Você pode escrever de novo quando ele responder.
+          </p>
+        ) : (
+          <MessageForm contactId={contactId} conversation={conversation} />
+        ))}
     </section>
   )
+}
+
+function hasPassed(date: string) {
+  return new Date(date) <= new Date()
 }
 
 function MessageItem({ message: { author, type, body, status, sentAt } }: { message: Message }) {

@@ -156,6 +156,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{contactId}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assumir ou devolver à IA (RF-007) */
+        put: operations["changeControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/next-actions/{actionId}": {
         parameters: {
             query?: never;
@@ -243,6 +260,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ajustes da IA */
+        get: operations["getAiSettings"];
+        /** Ligar, desligar e ajustar a IA (RF-007) */
+        put: operations["updateAiSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -308,7 +343,7 @@ export interface components {
             openedAt: string;
         };
         /** @enum {string} */
-        HandoffReason: "RequestedHuman" | "Negotiation" | "CreditApproval" | "Complaint" | "SensitiveData" | "MissingInformation" | "Media" | "AiFailure" | "SpendLimit";
+        HandoffReason: "RequestedHuman" | "Negotiation" | "CreditApproval" | "Complaint" | "SensitiveData" | "MissingInformation" | "Media" | "AiFailure" | "SpendLimit" | "AiDisabled";
         DayAction: {
             contact: components["schemas"]["Contact"];
             action: components["schemas"]["NextAction"];
@@ -362,7 +397,7 @@ export interface components {
             sourceMessageId: string | null;
         };
         /** @enum {string} */
-        FactKind: "Interest" | "Region" | "PropertyType" | "PurchaseTimeframe" | "FamilyIncome" | "Occupation" | "IncomeType" | "PaysRent" | "FirstProperty" | "Fgts" | "DownPayment";
+        FactKind: "Interest" | "Region" | "PropertyType" | "PurchaseTimeframe" | "DeclaredIncome" | "FamilyIncome" | "Occupation" | "IncomeType" | "PaysRent" | "FirstProperty" | "Fgts" | "DownPayment";
         /** @enum {string} */
         FactStatus: "Declared" | "Confirmed" | "Superseded" | "Conflict";
         ContactUpdate: {
@@ -401,10 +436,12 @@ export interface components {
         MessageType: "Text" | "Audio" | "Image" | "Video" | "Document" | "Template" | "Unsupported";
         /** @enum {string} */
         MessageStatus: "Received" | "Queued" | "Sent" | "Delivered" | "Read" | "Failed";
+        /** @description O envio por modelo aprovado entra com os modelos. */
         MessageSend: {
-            body?: string;
-            /** Format: uuid */
-            templateId?: string;
+            body: string;
+        };
+        ControlChange: {
+            control: components["schemas"]["Control"];
         };
         NextActionUpdate: {
             /** Format: date-time */
@@ -447,6 +484,10 @@ export interface components {
             question: string;
             answer: string;
             isActive: boolean;
+        };
+        /** @description Os outros ajustes entram com a tarefa que usar cada um. */
+        AiSettings: {
+            isEnabled: boolean;
         };
     };
     responses: {
@@ -786,6 +827,7 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
         };
     };
     listMessages: {
@@ -837,6 +879,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+        };
+    };
+    changeControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["parameters"]["contactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControlChange"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
                 };
             };
             400: components["responses"]["E400"];
@@ -1025,6 +1097,53 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             404: components["responses"]["E404"];
+        };
+    };
+    getAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+            401: components["responses"]["E401"];
+        };
+    };
+    updateAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettings"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
         };
     };
 }

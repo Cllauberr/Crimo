@@ -5,6 +5,7 @@ import { formatPhone } from '../contacts/formatPhone'
 import { actionLabels } from '../contacts/nextActionTypes'
 import { formatDateTime, formatDay, toInputs } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { AiSection } from './AiSection'
 import { useDay, type Day, type DayAction } from './day'
 
 /** Lista do dia (RF-018): transferências no topo, depois o que atrasou e o que vence hoje. */
@@ -30,6 +31,8 @@ export function TodayPage() {
       </header>
       {logout.error && <ErrorMessage error={logout.error} />}
 
+      <AiSection />
+
       {day.isPending && <p role="status">Carregando…</p>}
       {day.error && <ErrorMessage error={day.error} onRetry={() => day.refetch()} />}
       {day.data && <DayLists day={day.data} />}
@@ -53,7 +56,7 @@ function DayLists({ day: { handoffs, actions } }: { day: Day }) {
     <>
       <DaySection title="Conversas transferidas" count={handoffs.length}>
         {handoffs.map(({ contact, handoff }) => (
-          <DayItem key={handoff.id} contact={contact} title={handoff.summary}>
+          <DayItem key={handoff.id} contact={contact} title={handoff.summary} section="#conversa">
             Desde {formatDateTime(handoff.openedAt)}
           </DayItem>
         ))}
@@ -97,12 +100,18 @@ function DaySection({ title, count, children }: DaySectionProps) {
   )
 }
 
-type DayItemProps = { contact: DayAction['contact']; title: string; children: ReactNode }
+type DayItemProps = {
+  contact: DayAction['contact']
+  title: string
+  /** Parte da ficha que abre primeiro. */
+  section?: string
+  children: ReactNode
+}
 
-function DayItem({ contact, title, children }: DayItemProps) {
+function DayItem({ contact, title, section = '', children }: DayItemProps) {
   return (
     <li>
-      <Link to={`/clientes/${contact.id}`} className="flex min-h-16 flex-col px-4 py-3">
+      <Link to={`/clientes/${contact.id}${section}`} className="flex min-h-16 flex-col px-4 py-3">
         <span className="font-medium wrap-anywhere">
           {contact.name ?? (contact.phone ? formatPhone(contact.phone) : 'Sem nome')}
         </span>

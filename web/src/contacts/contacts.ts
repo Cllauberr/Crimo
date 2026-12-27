@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
+import { refreshInterval } from '../ui/refresh'
 import type { Stage } from './stages'
 
 type Schemas = components['schemas']
@@ -37,6 +38,8 @@ export function useContactDetail(contactId: string) {
   return useQuery({
     queryKey: ['contacts', 'detail', contactId],
     queryFn: ({ signal }) => fetchDetail(contactId, signal),
+    // A IA pode parar e chamar o corretor com a ficha aberta.
+    refetchInterval: refreshInterval,
   })
 }
 
@@ -89,8 +92,20 @@ export function useUpdateNextAction() {
 
 type SaveResponse<Saved> = { data?: Saved; error?: unknown; response: Response }
 
-function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>) {
+type SaveOptions = {
+  /** Para o que muda a conversa: as mensagens são pedidas de novo, mesmo se o pedido falhar. */
+  refreshesMessages?: boolean
+}
+
+export function useSave<Body, Saved>(
+  send: (body: Body) => Promise<SaveResponse<Saved>>,
+  { refreshesMessages = false }: SaveOptions = {},
+) {
   const queryClient = useQueryClient()
+  const refreshMessages = () =>
+    refreshesMessages
+      ? queryClient.invalidateQueries({ queryKey: ['contacts', 'messages'] })
+      : undefined
   const refresh = () => {
     // Sem isto, ao voltar para Hoje a ação recém-concluída apareceria até a resposta chegar.
     // Se Hoje já estiver aberta, a lista é pedida de novo.
@@ -98,6 +113,7 @@ function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
       queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
+      refreshMessages(),
     ])
   }
 
@@ -112,6 +128,8 @@ function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>
     onError: async (error) => {
       // 404 e 409: outro aparelho mudou o cadastro, e a tela está desatualizada.
       if (error instanceof ApiError && [404, 409].includes(error.status)) await refresh()
+      // Sem resposta, o pedido pode ter chegado. Só a conversa mostra se é preciso enviar de novo.
+      else await refreshMessages()
     },
   })
 }
