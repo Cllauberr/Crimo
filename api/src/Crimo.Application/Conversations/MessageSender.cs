@@ -1,9 +1,10 @@
+using Crimo.Application.Spending;
 using Crimo.Domain.Conversations;
 
 namespace Crimo.Application.Conversations;
 
 /// <summary>Entrega ao WhatsApp uma mensagem já gravada. Quem chama confere antes se ela pode sair.</summary>
-public class MessageSender(IConversationRepository conversations, IWhatsAppGateway whatsApp)
+public class MessageSender(IConversationRepository conversations, IWhatsAppGateway whatsApp, SpendingService spending)
 {
     public async Task SendAsync(ConversationTarget target, Message message, CancellationToken cancellationToken)
     {
@@ -16,5 +17,6 @@ public class MessageSender(IConversationRepository conversations, IWhatsAppGatew
 
         // Já saiu: nem o desligamento do servidor pode impedir que isso fique registrado.
         await conversations.MarkSentAsync(message.Id, externalId, CancellationToken.None);
+        await spending.RegisterMessageAsync(target.Contact.BrokerId);
     }
 }

@@ -3,6 +3,7 @@ using Crimo.Application.Contacts;
 using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
 using Crimo.Application.Notifications;
+using Crimo.Application.Spending;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
@@ -23,6 +24,7 @@ public class AnswerService(
     FactService facts,
     IAssistant assistant,
     MessageSender sender,
+    SpendingService spending,
     IJobQueue jobs,
     TimeProvider clock)
 {
@@ -54,6 +56,12 @@ public class AnswerService(
         if (!target.IsAiEnabled)
         {
             await RecordAsync(job, Answer.TurnedOff, run: null, cancellationToken);
+            return;
+        }
+
+        if (await spending.IsLimitReachedAsync(target.Contact.BrokerId, cancellationToken))
+        {
+            await RecordAsync(job, Answer.OverLimit, run: null, cancellationToken);
             return;
         }
 
@@ -179,6 +187,7 @@ public class AnswerService(
         var start = clock.GetTimestamp();
         var reply = await assistant.ReplyAsync(request, cancellationToken);
         var duration = clock.GetElapsedTime(start);
+        await spending.RegisterAsync(brokerId, reply.Cost);
         var answer = Judge(reply, request);
         var alreadyRead = history.Where(target.Conversation.WasReadByAi).Select(message => message.Id).ToHashSet();
         answer = answer with { Facts = [.. answer.Facts.Where(fact => !alreadyRead.Contains(fact.MessageId))] };
@@ -412,6 +421,13 @@ public class AnswerService(
         /// <summary>Com a IA desligada nada sai, e a mensagem entra na lista do dia (UC-001).</summary>
         public static readonly Answer TurnedOff = new(
             Text: null, new HandoffRequest(HandoffReason.AiDisabled, "Escreveu com a IA desligada."), AiRunOutcome.Discarded);
+
+        /// <summary>Nem o aviso ao cliente sai, porque ele também custa.</summary>
+        public static readonly Answer OverLimit = new(
+            Text: null,
+            new HandoffRequest(
+                HandoffReason.SpendLimit, "A IA parou por hoje, porque o limite de gasto do dia foi atingido."),
+            AiRunOutcome.Discarded);
 
         public static readonly HandoffRequest Failed = new(
             HandoffReason.AiFailure, "A IA não conseguiu responder depois de várias tentativas.");

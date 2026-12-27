@@ -1,6 +1,7 @@
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
+using Crimo.Application.Spending;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Reactivation;
@@ -14,6 +15,7 @@ public class ReactivationBatchService(
     IConversationRepository conversations,
     TemplateService templates,
     ReactivationRules rules,
+    SpendingService spending,
     IJobQueue jobs,
     TimeProvider clock)
 {
@@ -46,6 +48,12 @@ public class ReactivationBatchService(
             var reason = blocked[0].Obstacle!;
             return new StartBatchResult.Refused(
                 reason, [.. blocked.Where(item => item.Obstacle == reason).Select(item => item.Id)]);
+        }
+
+        // O lote inteiro seria pulado, um cliente por vez.
+        if (await spending.IsLimitReachedAsync(brokerId, cancellationToken))
+        {
+            return new StartBatchResult.Refused(SpendingService.LimitReached, []);
         }
 
         if (await templates.FindApprovedAsync(found[0].Target, MessageTemplate.Reactivation, cancellationToken) is null)

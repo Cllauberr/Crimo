@@ -21,6 +21,9 @@ public record AssistantReply
 
     /// <summary>Imóveis e perguntas do cadastro usados no texto (RNF-015).</summary>
     public IReadOnlyList<Guid> Sources { get; init; } = [];
+
+    /// <summary>Quanto a consulta custou, em reais (RNF-012).</summary>
+    public decimal Cost { get; init; }
 }
 
 /// <param name="MessageId">Mensagem em que o cliente disse isso (RF-004).</param>
