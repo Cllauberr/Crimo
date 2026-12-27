@@ -217,6 +217,136 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("stage_change", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Knowledge.Faq", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("answer");
+
+                    b.Property<Guid>("BrokerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broker_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("question");
+
+                    b.HasKey("Id")
+                        .HasName("pk_faq");
+
+                    b.HasIndex("BrokerId")
+                        .HasDatabaseName("ix_faq_broker_id");
+
+                    b.ToTable("faq", (string)null);
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Knowledge.Property", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BrokerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broker_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_available");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Neighborhood")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("neighborhood");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("price");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_property");
+
+                    b.HasIndex("BrokerId")
+                        .HasDatabaseName("ix_property_broker_id");
+
+                    b.ToTable("property", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_property_price", "price > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Knowledge.PropertyPriceChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<decimal>("NewPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("new_price");
+
+                    b.Property<decimal>("OldPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("old_price");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("property_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_property_price_history");
+
+                    b.HasIndex("PropertyId")
+                        .HasDatabaseName("ix_property_price_history_property_id");
+
+                    b.ToTable("property_price_history", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Infrastructure.Identity.Broker", b =>
                 {
                     b.Property<Guid>("Id")
@@ -460,6 +590,36 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_stage_change_contact_contact_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Knowledge.Faq", b =>
+                {
+                    b.HasOne("Crimo.Infrastructure.Identity.Broker", null)
+                        .WithMany()
+                        .HasForeignKey("BrokerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_faq_broker_broker_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Knowledge.Property", b =>
+                {
+                    b.HasOne("Crimo.Infrastructure.Identity.Broker", null)
+                        .WithMany()
+                        .HasForeignKey("BrokerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_property_broker_broker_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Knowledge.PropertyPriceChange", b =>
+                {
+                    b.HasOne("Crimo.Domain.Knowledge.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_property_price_history_property_property_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
