@@ -27,7 +27,7 @@ export default defineConfig({
       testDir: 'time',
       use: { ...browser, ...phone },
       dependencies: ['api', 'celular', 'computador'],
-      fullyParallel: false,
+      workers: 1,
     },
     { name: 'api', testDir: 'api', use: { baseURL: apiUrl } },
     // A menor largura que a tela precisa atender (RNF-005).
