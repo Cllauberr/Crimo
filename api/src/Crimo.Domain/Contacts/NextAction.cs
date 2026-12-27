@@ -19,7 +19,7 @@ public class NextAction
 
     public Guid ContactId { get; private init; }
 
-    public NextActionType Type { get; private init; }
+    public NextActionType Type { get; private set; }
 
     public DateTimeOffset DueAt { get; private set; }
 
@@ -63,6 +63,13 @@ public class NextAction
         Status = status ?? Status;
 
         return before != (DueAt, Note, Status);
+    }
+
+    /// <summary>O sistema não pôde retomar a conversa, e o corretor assume. O motivo vem antes da observação dele.</summary>
+    public void BecomeBrokerTask(string reason)
+    {
+        Type = NextActionType.BrokerTask;
+        Note = TextLimit.Cut(Note is null ? reason : $"{reason} {Note}", NoteMaxLength);
     }
 
     private static string? Clean(string? note) => string.IsNullOrWhiteSpace(note) ? null : note.Trim();

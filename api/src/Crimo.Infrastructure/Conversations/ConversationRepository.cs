@@ -94,21 +94,55 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
         // O que foi lido antes da trava pode ter mudado, e o EF devolveria a cópia antiga.
         context.ChangeTracker.Clear();
         await context.Database.BeginTransactionAsync(cancellationToken);
-
-        // Na mesma ordem do recebimento, primeiro o corretor e depois o cliente, para um não travar o outro.
-        await context.Database.ExecuteSqlAsync(
-            $"""
-            SELECT 1 FROM broker WHERE id =
-                (SELECT contact.broker_id FROM conversation JOIN contact ON contact.id = contact_id WHERE conversation.id = {conversationId})
-            FOR NO KEY UPDATE
-            """,
-            cancellationToken);
-        await context.Database.ExecuteSqlAsync(
-            $"SELECT 1 FROM contact WHERE id = (SELECT contact_id FROM conversation WHERE id = {conversationId}) FOR UPDATE",
-            cancellationToken);
+        var contactId = await context.Conversations
+            .Where(conversation => conversation.Id == conversationId)
+            .Select(conversation => conversation.ContactId)
+            .SingleOrDefaultAsync(cancellationToken);
+        await LockContactAsync(contactId, cancellationToken);
 
         return await TargetOf(conversationId).SingleOrDefaultAsync(cancellationToken);
     }
+
+    public async Task<(ConversationTarget Target, NextAction Action)?> LockActionTargetAsync(
+        Guid actionId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        context.ChangeTracker.Clear();
+        await context.Database.BeginTransactionAsync(cancellationToken);
+        var contactId = await context.NextActions
+            .Where(action => action.Id == actionId)
+            .Select(action => action.ContactId)
+            .SingleOrDefaultAsync(cancellationToken);
+        await LockContactAsync(contactId, cancellationToken);
+
+        if (await context.NextActions.SingleOrDefaultAsync(action => action.Id == actionId, cancellationToken) is not { } found)
+        {
+            return null;
+        }
+
+        var conversation = await FindAsync(contactId, cancellationToken);
+
+        if (conversation is null)
+        {
+            conversation = new Conversation { ContactId = contactId, CreatedAt = now };
+            context.Conversations.Add(conversation);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return (await TargetOf(conversation.Id).SingleAsync(cancellationToken), found);
+    }
+
+    public Task<Message?> FindMessageAsync(Guid messageId, CancellationToken cancellationToken) =>
+        context.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == messageId, cancellationToken);
+
+    public Task<int> CountUnansweredTemplatesAsync(Guid conversationId, CancellationToken cancellationToken) =>
+        context.Messages.CountAsync(
+            message => message.ConversationId == conversationId
+                && message.Type == MessageType.Template
+                && message.Status != MessageStatus.Failed
+                && !context.Messages.Any(received => received.ConversationId == conversationId
+                    && received.Author == MessageAuthor.Contact
+                    && received.CreatedAt > message.CreatedAt),
+            cancellationToken);
 
     public async Task<IReadOnlyList<Message>> ListRecentAsync(
         Guid conversationId, int count, CancellationToken cancellationToken)
@@ -183,6 +217,16 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
 
     public Task CommitAsync(CancellationToken cancellationToken) =>
         context.Database.CommitTransactionAsync(cancellationToken);
+
+    /// <summary>Na mesma ordem do recebimento, primeiro o corretor e depois o cliente, para um não travar o outro.</summary>
+    private async Task LockContactAsync(Guid contactId, CancellationToken cancellationToken)
+    {
+        await context.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM broker WHERE id = (SELECT broker_id FROM contact WHERE id = {contactId}) FOR NO KEY UPDATE",
+            cancellationToken);
+        await context.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM contact WHERE id = {contactId} FOR UPDATE", cancellationToken);
+    }
 
     private IQueryable<ConversationTarget> TargetOf(Guid conversationId) =>
         from conversation in context.Conversations

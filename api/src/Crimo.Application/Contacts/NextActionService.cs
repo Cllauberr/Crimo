@@ -1,3 +1,4 @@
+using Crimo.Application.Jobs;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
@@ -5,7 +6,7 @@ using Crimo.Domain.Contacts;
 namespace Crimo.Application.Contacts;
 
 /// <summary>Tarefas e retomadas do cliente, a pedido do corretor (RF-010 e RF-018).</summary>
-public class NextActionService(IContactRepository contacts, TimeProvider clock)
+public class NextActionService(IContactRepository contacts, IJobQueue jobs, TimeProvider clock)
 {
     public async Task<SaveNextActionResult> CreateAsync(
         Guid brokerId, Guid contactId, NextActionType type, DateTimeOffset dueAt, string? note, CancellationToken cancellationToken)
@@ -25,6 +26,7 @@ public class NextActionService(IContactRepository contacts, TimeProvider clock)
 
         var action = NextAction.Create(contactId, type, dueAt, note, AuditActor.Broker, clock.GetUtcNow());
         contacts.Add(action);
+        FollowUpJob.Schedule(jobs, action);
 
         return await SaveAsync(brokerId, action, "Created", cancellationToken);
     }
@@ -63,6 +65,11 @@ public class NextActionService(IContactRepository contacts, TimeProvider clock)
             return new SaveNextActionResult.IsTheOnlyOne();
         }
 
+        if (dueAt is not null)
+        {
+            FollowUpJob.Schedule(jobs, action);
+        }
+
         return await SaveAsync(brokerId, action, "Updated", cancellationToken);
     }
 
@@ -88,6 +95,7 @@ public class NextActionService(IContactRepository contacts, TimeProvider clock)
             return;
         }
 
+        FollowUpJob.Schedule(jobs, action);
         contacts.Add(new AuditEntry
         {
             BrokerId = contact.BrokerId,

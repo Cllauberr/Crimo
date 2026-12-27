@@ -135,8 +135,11 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         }
     }
 
-    /// <summary>Quem volta de Venda concluída, Perdido ou recusa pode não ter mais nada pendente.</summary>
-    private async Task EnsureNextActionAsync(Contact contact, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Quem volta de Venda concluída, Perdido ou recusa, ou acabou de ser retomado, pode não ter mais nada pendente
+    /// (RN-002). Não grava.
+    /// </summary>
+    public async Task EnsureNextActionAsync(Contact contact, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!contact.IsActive)
         {
