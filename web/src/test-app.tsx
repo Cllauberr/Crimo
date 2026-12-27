@@ -14,6 +14,8 @@ export const loggedOut = () =>
   Response.json({ title: 'Entre na sua conta.', status: 401 }, { status: 401 })
 export const loggedIn = () => Response.json(session)
 
+const quietDay = () => Response.json({ date: '2027-03-11', handoffs: [], actions: [] })
+
 type Answers = Record<string, (request: Request) => Response | Promise<Response>>
 
 /** Abre o app inteiro com respostas combinadas no lugar da API. */
@@ -21,7 +23,9 @@ export function openApp(path: string, answers: Answers) {
   const requests: Request[] = []
   vi.stubGlobal('fetch', async (request: Request) => {
     requests.push(request.clone())
-    const answer = answers[`${request.method} ${new URL(request.url).pathname}`]
+    const route = `${request.method} ${new URL(request.url).pathname}`
+    // A tela inicial sempre pede a lista do dia; só os testes dela precisam de outra resposta.
+    const answer = answers[route] ?? (route === 'GET /api/day' ? quietDay : undefined)
     if (!answer) throw new Error(`Sem resposta para ${request.method} ${request.url}`)
     return answer(request)
   })

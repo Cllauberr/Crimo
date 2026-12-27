@@ -25,7 +25,8 @@ test('com e-mail e senha certos, abre a tela de hoje', async () => {
   await fillAndSubmit()
 
   expect(await screen.findByRole('heading', { name: 'Hoje' })).toBeInTheDocument()
-  expect(await requests.at(-1)!.json()).toEqual({
+  const login = requests.find((request) => request.url.endsWith('/login'))!
+  expect(await login.json()).toEqual({
     email: 'corretor@exemplo.test',
     password: 'senha de exemplo',
   })
@@ -105,6 +106,8 @@ test('sair envia o código de proteção e volta para a entrada', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Sair' }))
 
   expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
+  // O último pedido é o de sair: depois dele, a tela que fechou não pede mais nada.
+  expect(requests.at(-1)!.url).toMatch(/logout$/)
   expect(requests.at(-1)!.headers.get('X-CSRF-Token')).toBe('codigo-de-teste')
 })
 
@@ -185,6 +188,8 @@ test('sair usa o código recebido no login e apaga os dados da memória', async 
   await userEvent.click(logout)
 
   await screen.findByLabelText('E-mail')
+  // O último pedido é o de sair: depois dele, a tela que fechou não pede mais nada.
+  expect(requests.at(-1)!.url).toMatch(/logout$/)
   expect(requests.at(-1)!.headers.get('X-CSRF-Token')).toBe('codigo-do-login')
   expect(queryClient.getQueryData(['clientes'])).toBeUndefined()
 })
