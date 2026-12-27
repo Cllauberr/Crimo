@@ -86,6 +86,18 @@ A tela abre em `http://localhost:5173` e precisa da API rodando em outro termina
 
 No Windows, se os testes falharem com `Vitest failed to find the current suite`, o terminal está em `d:` minúsculo. Entre na pasta com a letra maiúscula, como em `cd D:\...\web`, e rode de novo.
 
+## Automação de testes
+
+Percorre os fluxos completos de fora, como o corretor faria, com o WhatsApp e a IA simulados. Usa só o banco `crimo_test`, que precisa estar com as tabelas criadas: rodar os testes da API já faz isso. Feche antes a API, porque a automação abre a dela.
+
+```
+cd automation
+npm ci
+npm test
+```
+
+`npm test` compila a API e a tela antes de testar. Se nada mudou nelas, `npm run test:only` é mais rápido.
+
 ## Validação no GitHub
 
-A cada envio, o GitHub compila, testa a API e a tela, confere a formatação e procura senhas no histórico. O resultado aparece na aba **Actions**.
+A cada envio, o GitHub compila, testa a API e a tela, roda a automação, confere a formatação e procura senhas no histórico. O resultado aparece na aba **Actions**.
