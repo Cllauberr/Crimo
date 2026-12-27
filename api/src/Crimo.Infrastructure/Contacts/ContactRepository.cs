@@ -96,6 +96,8 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
 
     public void Add(NextAction action) => context.NextActions.Add(action);
 
+    public void Add(ConsentRecord record) => context.ConsentRecords.Add(record);
+
     public void Add(StageChange change) => context.StageChanges.Add(change);
 
     public void Add(AuditEntry entry) => context.AuditEntries.Add(entry);

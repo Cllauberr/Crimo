@@ -9,9 +9,17 @@ public class NextActionService(IContactRepository contacts, TimeProvider clock)
     public async Task<SaveNextActionResult> CreateAsync(
         Guid brokerId, Guid contactId, NextActionType type, DateTimeOffset dueAt, string? note, CancellationToken cancellationToken)
     {
-        if (await contacts.FindAsync(brokerId, contactId, cancellationToken) is null)
+        // A trava impede que uma recusa registrada ao mesmo tempo deixe a retomada para trás.
+        var contact = await contacts.FindForUpdateAsync(brokerId, contactId, cancellationToken);
+
+        if (contact is null)
         {
             return new SaveNextActionResult.NotFound();
+        }
+
+        if (type == NextActionType.FollowUp && contact.Consent == ConsentStatus.Revoked)
+        {
+            return new SaveNextActionResult.ConsentRevoked();
         }
 
         var action = NextAction.Create(contactId, type, dueAt, note, AuditActor.Broker, clock.GetUtcNow());

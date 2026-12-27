@@ -22,6 +22,7 @@ public static class ContactEndpoints
         group.MapGet("/{contactId:guid}", GetAsync);
         group.MapPatch("/{contactId:guid}", UpdateAsync);
         group.MapPut("/{contactId:guid}/stage", ChangeStageAsync);
+        group.MapPut("/{contactId:guid}/consent", RegisterConsentAsync);
     }
 
     private static async Task<Ok<ContactPageResponse>> ListAsync(
@@ -106,6 +107,19 @@ public static class ContactEndpoints
 
         var result = await service.ChangeStageAsync(
             user.GetBrokerId(), contactId, request.Stage!.Value, request.LostReason, cancellationToken);
+
+        return ToResponse(result, TypedResults.Ok);
+    }
+
+    private static async Task<IResult> RegisterConsentAsync(
+        Guid contactId,
+        ConsentChangeRequest request,
+        ClaimsPrincipal user,
+        ContactService service,
+        CancellationToken cancellationToken)
+    {
+        var result = await service.RegisterConsentAsync(
+            user.GetBrokerId(), contactId, request.Status!.Value, request.Origin!, cancellationToken);
 
         return ToResponse(result, TypedResults.Ok);
     }
