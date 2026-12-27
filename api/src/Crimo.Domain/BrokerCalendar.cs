@@ -10,7 +10,9 @@ public static class BrokerCalendar
     public static DateOnly DayOf(DateTimeOffset moment) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, Fortaleza).DateTime);
 
-    public static DateTimeOffset TomorrowMorning(DateTimeOffset now) => ToUtc(DayOf(now).AddDays(1), StartOfWork);
+    public static DateTimeOffset TomorrowMorning(DateTimeOffset now) => MorningOf(DayOf(now).AddDays(1));
+
+    public static DateTimeOffset MorningOf(DateOnly day) => ToUtc(day, StartOfWork);
 
     /// <summary>O instante em que o dia de hoje acaba.</summary>
     public static DateTimeOffset EndOfToday(DateTimeOffset now) => ToUtc(DayOf(now).AddDays(1), TimeOnly.MinValue);
