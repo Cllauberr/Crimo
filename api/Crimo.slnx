@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Crimo.Api/Crimo.Api.csproj" />
+    <Project Path="src/Crimo.Application/Crimo.Application.csproj" />
+    <Project Path="src/Crimo.Domain/Crimo.Domain.csproj" />
+    <Project Path="src/Crimo.Infrastructure/Crimo.Infrastructure.csproj" />
+  </Folder>
+</Solution>
