@@ -15,6 +15,36 @@ public record ContactCreateRequest(
     [property: PlainText]
     string? Source);
 
+/// <summary>Uma linha com erro não impede as outras: por isso a conferência é feita linha a linha.</summary>
+public record ContactImportRequest(
+    [property: Required(ErrorMessage = "Envie a lista de clientes.")]
+    [property: Length(1, ContactImportRequest.MaxContacts, ErrorMessage = "Envie de 1 a 500 clientes por vez.")]
+    IReadOnlyList<ContactImportLine?>? Contacts)
+{
+    public const int MaxContacts = 500;
+}
+
+public record ContactImportLine(string? Name, string? Phone, string? Source)
+{
+    /// <summary>As mesmas regras do cadastro à mão. Devolve o que corrigir, ou nada quando a linha está certa.</summary>
+    public string? FindError(out PhoneNumber? phone)
+    {
+        phone = null;
+        var request = new ContactCreateRequest(Name, Phone, Source);
+        var errors = new List<ValidationResult>();
+
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), errors, validateAllProperties: true))
+        {
+            return errors[0].ErrorMessage;
+        }
+
+        return PhoneNumber.TryParse(Phone, out phone) ? null : ContactEndpoints.InvalidPhoneMessage;
+    }
+}
+
+/// <param name="Invalid">Uma frase por linha recusada, com a posição dela na lista, a partir de 1.</param>
+public record ImportResultResponse(int Created, int AlreadyExisting, IReadOnlyList<string> Invalid);
+
 /// <summary>Campo ausente fica como está.</summary>
 public record ContactUpdateRequest(
     [property: MinLength(1, ErrorMessage = "Informe o nome.")]

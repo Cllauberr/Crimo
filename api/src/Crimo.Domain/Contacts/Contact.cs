@@ -11,6 +11,7 @@ public class Contact
     public const int SourceMaxLength = 100;
     public const int LostReasonMaxLength = 200;
     public const string DefaultSource = "Cadastro manual";
+    public const string ImportSource = "Importação";
 
     private Contact()
     {

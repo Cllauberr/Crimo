@@ -18,6 +18,13 @@ public interface IContactRepository
 
     Task<Guid?> FindIdByPhoneAsync(Guid brokerId, string phone, CancellationToken cancellationToken);
 
+    /// <summary>Trava o corretor até <see cref="TrySaveAsync"/>: duas listas iguais entram uma de cada vez.</summary>
+    Task LockBrokerAsync(Guid brokerId, CancellationToken cancellationToken);
+
+    /// <summary>Quais destes telefones já têm cadastro.</summary>
+    Task<IReadOnlySet<string>> FindUsedPhonesAsync(
+        Guid brokerId, IReadOnlyCollection<string> phones, CancellationToken cancellationToken);
+
     Task<Guid?> FindContactIdOfActionAsync(Guid brokerId, Guid actionId, CancellationToken cancellationToken);
 
     /// <summary>As pendentes primeiro, da mais próxima para a mais distante. Confira antes de quem é o cliente.</summary>
@@ -50,6 +57,6 @@ public interface IContactRepository
 
     void Add(AuditEntry entry);
 
-    /// <summary>Devolve falso, sem gravar nada, quando outro cadastro do corretor já usa o telefone.</summary>
+    /// <summary>Devolve falso, sem gravar nada e esquecendo o que foi adicionado, quando outro cadastro do corretor já usa o telefone.</summary>
     Task<bool> TrySaveAsync(CancellationToken cancellationToken);
 }

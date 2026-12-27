@@ -36,6 +36,20 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             .Select(contact => (Guid?)contact.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
+    public async Task LockBrokerAsync(Guid brokerId, CancellationToken cancellationToken)
+    {
+        await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM broker WHERE id = {brokerId} FOR NO KEY UPDATE", cancellationToken);
+    }
+
+    public async Task<IReadOnlySet<string>> FindUsedPhonesAsync(
+        Guid brokerId, IReadOnlyCollection<string> phones, CancellationToken cancellationToken) =>
+        await context.Contacts
+            .Where(contact => contact.BrokerId == brokerId && phones.Contains(contact.Phone!))
+            .Select(contact => contact.Phone!)
+            .ToHashSetAsync(cancellationToken);
+
     public Task<Guid?> FindContactIdOfActionAsync(Guid brokerId, Guid actionId, CancellationToken cancellationToken) =>
         context.NextActions
             .Where(action => action.Id == actionId
@@ -142,6 +156,7 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             ConstraintName: ContactConfiguration.UniquePhoneIndex,
         })
         {
+            context.ChangeTracker.Clear();
             return false;
         }
     }
