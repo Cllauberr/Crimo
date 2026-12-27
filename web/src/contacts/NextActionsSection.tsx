@@ -24,7 +24,12 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
   const isBusy = useRef(false)
   const isSaving = create.isPending || update.isPending
   const pending = actions.filter((action) => action.status === 'Pending')
-  const closed = actions.filter((action) => action.status !== 'Pending')
+  const formActionId = openForm && openForm.kind !== 'create' ? openForm.action.id : undefined
+  // Encerrada em outro aparelho com o formulário aberto: continua no lugar, para não perder o digitado.
+  const listed = actions.filter(
+    (action) => action.status === 'Pending' || action.id === formActionId,
+  )
+  const closed = actions.filter((action) => !listed.includes(action))
   const isActive = contact.stage !== 'Won' && contact.stage !== 'Lost'
 
   // O botão tocado some depois de cada operação. O foco vai para a ação ou, se ela saiu, para o título.
@@ -85,7 +90,8 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
     } catch {
       return // O formulário continua aberto e mostra o erro.
     }
-    if (form.kind === 'replace') {
+    const stillPending = pending.some((action) => action.id === formActionId)
+    if (form.kind === 'replace' && stillPending) {
       setOpenForm(undefined)
       await finish(form.action, form.status)
     } else leave(form.kind === 'edit' ? form.action.id : undefined)
@@ -102,8 +108,6 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
       onClose={() => leave(openForm.kind === 'create' ? undefined : openForm.action.id)}
     />
   )
-  const formActionId = openForm && openForm.kind !== 'create' ? openForm.action.id : undefined
-  const isFormInList = pending.some((action) => action.id === formActionId)
 
   return (
     <section aria-labelledby="actions-title" className="flex flex-col gap-3">
@@ -116,7 +120,7 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
       )}
       {pending.length === 0 && <p className="text-stone-600">Nenhuma ação pendente.</p>}
       <ul className="flex flex-col gap-3">
-        {pending.map((action) => (
+        {listed.map((action) => (
           <li
             key={action.id}
             id={action.id}
@@ -124,6 +128,11 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
             className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-4"
           >
             <ActionSummary action={action} />
+            {action.status !== 'Pending' && (
+              <p role="status" className="text-sm font-medium">
+                Encerrada em outro aparelho.
+              </p>
+            )}
             {update.error && failedId === action.id && <ErrorMessage error={update.error} />}
             {formActionId === action.id ? (
               form
@@ -144,8 +153,7 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
         ))}
       </ul>
 
-      {/* Também aqui se a ação do formulário saiu da lista, para não perder o que foi digitado. */}
-      {form && !isFormInList && (
+      {form && !formActionId && (
         <div className="rounded-lg border border-stone-300 bg-white p-4">{form}</div>
       )}
       {!openForm && (

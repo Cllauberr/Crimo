@@ -296,6 +296,51 @@ test('ação encerrada em outro aparelho atualiza a ficha e explica', async () =
   expect(screen.getAllByRole('button', { name: 'Concluir' })).toHaveLength(1)
 })
 
+test('ação encerrada em outro aparelho ao remarcar não apaga o que foi digitado', async () => {
+  const { state } = await openContact(maria, [visit, call])
+  await userEvent.click(within(itemOf(/Ligar/)).getByRole('button', { name: 'Remarcar' }))
+  await userEvent.type(screen.getByLabelText('Observação'), ' depois do almoço')
+  state.actions = [visit, { ...call, status: 'Canceled' }]
+  state.refusal = () =>
+    Response.json({ title: 'Esta ação já foi encerrada.', status: 409 }, { status: 409 })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
+
+  expect(await screen.findByText('Encerrada em outro aparelho.')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('Esta ação já foi encerrada.')
+  expect(screen.getByLabelText('Observação')).toHaveValue('Ligar depois do almoço')
+})
+
+test('atualização da ficha durante a troca mantém o digitado e cria a próxima', async () => {
+  const { state, queryClient, bodiesOf } = await openContact(maria, [call])
+  await userEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  await userEvent.type(screen.getByLabelText('Data'), '2099-04-01')
+  await userEvent.type(screen.getByLabelText('Observação'), 'Levar a proposta')
+  state.actions = [visit, { ...call, status: 'Canceled' }]
+
+  await act(() => queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }))
+
+  expect(await screen.findByText('Encerrada em outro aparelho.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Data')).toHaveValue('2099-04-01')
+  expect(screen.getByLabelText('Observação')).toHaveValue('Levar a proposta')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
+  expect(await screen.findByText('Levar a proposta')).toBeInTheDocument()
+  expect(await bodiesOf('PATCH')).toEqual([])
+})
+
+test('etapa mudada em outro aparelho não aparece como salva aqui', async () => {
+  const { state, queryClient } = await openContact(maria, [call])
+  await userEvent.selectOptions(screen.getByRole('combobox'), 'Visita')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar etapa' }))
+  await screen.findByText('Etapa salva.')
+  state.contact = { ...state.contact, stage: 'Negotiation' }
+
+  await act(() => queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }))
+
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveDisplayValue('Negociação'))
+  expect(screen.queryByText('Etapa salva.')).not.toBeInTheDocument()
+})
+
 test('perto da meia-noite, o dia é o de Fortaleza', () => {
   expect(toInputs('2027-03-11T02:59:00Z')).toEqual({ date: '2027-03-10', time: '23:59' })
   expect(toInputs('2027-03-11T03:00:00Z')).toEqual({ date: '2027-03-11', time: '00:00' })

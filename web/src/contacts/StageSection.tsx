@@ -61,7 +61,7 @@ export function StageSection({ contact }: { contact: Contact }) {
           />
         )}
         {change.error && <ErrorMessage error={change.error} />}
-        {change.isSuccess && !hasChanged && (
+        {change.isSuccess && change.variables.stage === contact.stage && !hasChanged && (
           <p role="status" className="text-sm text-stone-600">
             Etapa salva.
           </p>
