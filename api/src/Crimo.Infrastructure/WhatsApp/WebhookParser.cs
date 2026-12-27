@@ -6,8 +6,9 @@ using Crimo.Domain.Conversations;
 
 namespace Crimo.Infrastructure.WhatsApp;
 
-/// <summary>As mensagens lidas e quantas não puderam ser guardadas.</summary>
-public record ParsedWebhook(IReadOnlyList<IncomingBatch> Batches, int DiscardedCount);
+/// <summary>As mensagens lidas, quantas não puderam ser guardadas e os avisos de entrega.</summary>
+public record ParsedWebhook(
+    IReadOnlyList<IncomingBatch> Batches, int DiscardedCount, IReadOnlyList<DeliveryUpdate> Deliveries);
 
 /// <summary>
 /// Lê os eventos no formato da Meta (documentação consultada em 27 de dezembro de 2026). O que não for
@@ -23,11 +24,14 @@ public static class WebhookParser
 
     public static ParsedWebhook Parse(JsonElement root)
     {
-        var received = (
+        var values = (
             from entry in root.Items("entry")
             from change in entry.Items("changes")
             where change.Text("field") == "messages"
-            let value = change.Child("value")
+            select change.Child("value"))
+            .ToList();
+        var received = (
+            from value in values
             from message in value.Items("messages")
             where !IgnoredTypes.Contains(message.Text("type"))
             select (PhoneNumberId: ReadId(value.Child("metadata"), "phone_number_id"), Message: ParseMessage(message, value)))
@@ -39,7 +43,25 @@ public static class WebhookParser
             .Select(group => new IncomingBatch(group.Key, [.. group]))
             .ToList();
 
-        return new ParsedWebhook(batches, received.Count - batches.Sum(batch => batch.Messages.Count));
+        return new ParsedWebhook(
+            batches,
+            received.Count - batches.Sum(batch => batch.Messages.Count),
+            [.. values.SelectMany(value => value.Items("statuses")).Select(ParseDelivery).OfType<DeliveryUpdate>()]);
+    }
+
+    private static DeliveryUpdate? ParseDelivery(JsonElement delivery)
+    {
+        MessageStatus? status = delivery.Text("status") switch
+        {
+            "sent" => MessageStatus.Sent,
+            "delivered" => MessageStatus.Delivered,
+            // Ouvir um áudio também é ler.
+            "read" or "played" => MessageStatus.Read,
+            "failed" => MessageStatus.Failed,
+            _ => null,
+        };
+
+        return ReadId(delivery, "id") is { } id && status is { } known ? new DeliveryUpdate(id, known) : null;
     }
 
     private static IncomingMessage? ParseMessage(JsonElement message, JsonElement value)

@@ -25,6 +25,16 @@ public interface IConversationRepository
     Task<IReadOnlyList<Message>> ListMessagesAsync(
         Guid contactId, Guid? after, int count, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Troca a situação de uma mensagem enviada, direto no banco, só se a atual estiver em
+    /// <paramref name="replaced"/>. Assim, dois avisos ao mesmo tempo não se atropelam.
+    /// </summary>
+    Task UpdateStatusAsync(
+        string externalId,
+        MessageStatus status,
+        IReadOnlyList<MessageStatus> replaced,
+        CancellationToken cancellationToken);
+
     void Add(Contact contact);
 
     void Add(NextAction action);
