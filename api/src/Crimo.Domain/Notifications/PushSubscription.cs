@@ -26,7 +26,9 @@ public class PushSubscription
     public required DateTimeOffset CreatedAt { get; init; }
 
     public static bool IsKnownEndpoint(string endpoint) =>
-        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+        // O Uri aceita e ignora espaço, quebra de linha e caractere nulo, que iriam para o banco.
+        endpoint.All(character => character is > ' ' and <= '~')
+        && Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps
         && uri.IsDefaultPort
         && uri.UserInfo.Length == 0
