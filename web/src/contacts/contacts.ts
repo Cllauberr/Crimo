@@ -78,6 +78,12 @@ export function useChangeStage(contactId: string) {
   )
 }
 
+export function useRegisterConsent(contactId: string) {
+  return useSave((body: Schemas['ConsentChange']) =>
+    api.PUT('/api/contacts/{contactId}/consent', { params: { path: { contactId } }, body }),
+  )
+}
+
 export function useCreateNextAction(contactId: string) {
   return useSave((body: Schemas['NextActionCreate']) =>
     api.POST('/api/contacts/{contactId}/next-actions', { params: { path: { contactId } }, body }),
