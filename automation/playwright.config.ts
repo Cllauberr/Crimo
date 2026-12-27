@@ -8,6 +8,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // Sem novas tentativas: um teste que só às vezes passa precisa ser corrigido.
   retries: 0,
+  // Criar o corretor abre um programa à parte, lento com a máquina ocupada.
+  timeout: 60_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   projects: [{ name: 'api', testDir: 'api', use: { baseURL: apiUrl } }],
   webServer: [
