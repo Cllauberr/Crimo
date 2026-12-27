@@ -21,7 +21,13 @@ internal partial class JobWorker(JobRunner runner, TimeProvider clock, ILogger<J
                 {
                 }
             }
-            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+            catch (Exception) when (stoppingToken.IsCancellationRequested)
+            {
+                // Desligando: o trabalho volta à fila. Se o erro saísse daqui, o .NET registraria a mensagem
+                // dele, que pode citar dados do cliente (RNF-010).
+                return;
+            }
+            catch (Exception exception)
             {
                 // Banco fora do ar, por exemplo. O segundo plano espera e continua, em vez de parar de vez.
                 LogFailure(logger, exception.GetType().Name);

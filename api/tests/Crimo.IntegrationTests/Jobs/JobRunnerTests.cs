@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -172,12 +173,39 @@ public sealed class JobRunnerTests : IClassFixture<CrimoApiFactory>, IAsyncDispo
         _ = running.Services;
         await AddAsync("x");
 
-        for (var attempt = 0; attempt < 100 && _handler.Handled.IsEmpty; attempt++)
-        {
-            await Task.Delay(100, CancellationToken);
-        }
+        await WaitUntilHandledAsync();
 
         Assert.Equal(["x"], _handler.Handled);
+    }
+
+    [Fact]
+    public async Task Error_during_shutdown_does_not_reach_the_log()
+    {
+        _handler.OnHandle = async token =>
+        {
+            try
+            {
+                await Task.Delay(System.Threading.Timeout.Infinite, token);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new HttpRequestException("Maria Exemplo não respondeu");
+            }
+        };
+        await AddAsync("x");
+        await using var running = _factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Jobs:RunInBackground", "true")
+            .ConfigureLogging(logging => logging.AddProvider(_logs)));
+        var host = running.Services.GetRequiredService<IHostApplicationLifetime>();
+        await WaitUntilHandledAsync();
+
+        await running.DisposeAsync();
+
+        Assert.True(host.ApplicationStopping.IsCancellationRequested);
+        Assert.NotEmpty(_logs.Entries);
+        Assert.DoesNotContain(_logs.Entries, entry => entry.Contains("Maria"));
+        var job = Assert.Single(await ListAsync());
+        Assert.Equal((JobStatus.Pending, 0), (job.Status, job.Attempts));
     }
 
     public async ValueTask DisposeAsync()
@@ -204,6 +232,16 @@ public sealed class JobRunnerTests : IClassFixture<CrimoApiFactory>, IAsyncDispo
         await using var scope = _factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<IJobQueue>().Add(_handler.Type, new { name }, _clock.GetUtcNow().AddMinutes(minutes));
         await scope.ServiceProvider.GetRequiredService<CrimoDbContext>().SaveChangesAsync(CancellationToken);
+    }
+
+    private async Task WaitUntilHandledAsync()
+    {
+        for (var attempt = 0; attempt < 100 && _handler.Handled.IsEmpty; attempt++)
+        {
+            await Task.Delay(100, CancellationToken);
+        }
+
+        Assert.NotEmpty(_handler.Handled);
     }
 
     private async Task<List<Job>> ListAsync()
