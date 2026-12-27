@@ -1,7 +1,9 @@
+using Crimo.Application.Assistant;
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
+using Crimo.Infrastructure.Assistant;
 using Crimo.Infrastructure.Contacts;
 using Crimo.Infrastructure.Conversations;
 using Crimo.Infrastructure.Jobs;
@@ -34,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IKnowledgeRepository, KnowledgeRepository>();
 
         services.AddSingleton<IWhatsAppGateway, SimulatedWhatsAppGateway>();
+        services.AddSingleton<IAssistant, SimulatedAssistant>();
         services.AddScoped<IJobQueue, JobQueue>();
         services.AddSingleton<JobRunner>();
 
