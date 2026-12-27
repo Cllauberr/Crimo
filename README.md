@@ -39,3 +39,22 @@ Os testes usam só o banco `crimo_test`. Para rodar, ainda na pasta `api`:
 ```
 dotnet test --solution Crimo.slnx
 ```
+
+## Tela (PWA)
+
+Requisito: Node.js 22.12 ou superior.
+
+```
+cd web
+npm ci
+npm run dev
+```
+
+A tela abre em `http://localhost:5173`. Outros comandos, na mesma pasta:
+
+| Comando | O que faz |
+| --- | --- |
+| `npm test` | Roda os testes |
+| `npm run lint` | Procura problemas no código |
+| `npm run format` | Ajusta a formatação |
+| `npm run build` | Gera a versão para publicar |
