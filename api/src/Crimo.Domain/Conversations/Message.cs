@@ -28,5 +28,8 @@ public class Message
     public required DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>Resposta da IA gravada, mas ainda não entregue ao WhatsApp.</summary>
-    public bool IsPendingReply => Author == MessageAuthor.Ai && Type == MessageType.Text && Status == MessageStatus.Queued;
+    public bool IsPendingReply => IsPending(MessageAuthor.Ai);
+
+    public bool IsPending(MessageAuthor author) =>
+        Author == author && Type == MessageType.Text && Status == MessageStatus.Queued;
 }

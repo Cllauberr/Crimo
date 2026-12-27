@@ -20,7 +20,29 @@ public class Conversation
 
     public bool IsWindowOpen(DateTimeOffset now) => now < WindowClosesAt;
 
-    public void GiveControlTo(ConversationControl control) => Control = control;
+    /// <summary>Quando o corretor devolveu a conversa. O que o cliente escreveu antes já foi tratado por ele.</summary>
+    public DateTimeOffset? ReturnedToAiAt { get; private set; }
+
+    /// <summary>O corretor assume, e a IA fica em silêncio até ele devolver (RN-008). Falso se ele já estava no comando.</summary>
+    public bool TakeOver()
+    {
+        var changed = Control != ConversationControl.Broker;
+        Control = ConversationControl.Broker;
+        return changed;
+    }
+
+    /// <summary>Falso se a IA já estava no comando.</summary>
+    public bool ReturnToAi(DateTimeOffset now)
+    {
+        if (Control == ConversationControl.Ai)
+        {
+            return false;
+        }
+
+        Control = ConversationControl.Ai;
+        ReturnedToAiAt = now;
+        return true;
+    }
 
     /// <summary>
     /// A IA para, e a conversa espera o corretor. Devolve a transferência, ou nada quando ele já foi chamado ou

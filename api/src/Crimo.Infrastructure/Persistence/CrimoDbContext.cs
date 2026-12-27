@@ -29,6 +29,8 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
 
     public DbSet<AiRun> AiRuns => Set<AiRun>();
 
+    public DbSet<AiSettings> AiSettings => Set<AiSettings>();
+
     public DbSet<Property> Properties => Set<Property>();
 
     public DbSet<PropertyPriceChange> PropertyPriceChanges => Set<PropertyPriceChange>();

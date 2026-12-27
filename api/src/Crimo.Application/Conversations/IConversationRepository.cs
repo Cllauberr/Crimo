@@ -35,6 +35,9 @@ public interface IConversationRepository
         IReadOnlyList<MessageStatus> replaced,
         CancellationToken cancellationToken);
 
+    /// <summary>Confira antes de quem é o cliente.</summary>
+    Task<Guid?> FindIdAsync(Guid contactId, CancellationToken cancellationToken);
+
     /// <summary>A conversa como está agora, só para leitura.</summary>
     Task<ConversationTarget?> FindTargetAsync(Guid conversationId, CancellationToken cancellationToken);
 
@@ -58,7 +61,10 @@ public interface IConversationRepository
 
     Task MarkSentAsync(Guid messageId, string externalId, CancellationToken cancellationToken);
 
-    /// <summary>Desiste das respostas que ainda não saíram. Devolve quantas eram.</summary>
+    /// <summary>Só muda o que ainda não saiu.</summary>
+    Task MarkFailedAsync(Guid messageId, CancellationToken cancellationToken);
+
+    /// <summary>Desiste das respostas da IA que ainda não saíram. Devolve quantas eram.</summary>
     Task<int> FailPendingRepliesAsync(Guid conversationId, CancellationToken cancellationToken);
 
     void Add(AiRun run);

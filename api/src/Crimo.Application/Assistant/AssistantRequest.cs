@@ -18,9 +18,11 @@ public record AssistantRequest(
     IReadOnlyList<Faq> Faqs);
 
 /// <param name="Id">Identificador nosso, que a IA devolve como origem de cada fato.</param>
-public record AssistantMessage(Guid Id, MessageAuthor Author, string? Body, DateTimeOffset SentAt)
+/// <param name="NeedsAnswer">Falso no que já foi respondido ou tratado pelo corretor: serve só de contexto.</param>
+public record AssistantMessage(Guid Id, MessageAuthor Author, string? Body, DateTimeOffset SentAt, bool NeedsAnswer)
 {
-    public static AssistantMessage From(Message message) => new(message.Id, message.Author, message.Body, message.SentAt);
+    public static AssistantMessage From(Message message, bool needsAnswer) =>
+        new(message.Id, message.Author, message.Body, message.SentAt, needsAnswer);
 }
 
 public record KnownFact(FactKind Kind, string Value);

@@ -167,7 +167,8 @@ public partial class MockConversationTests(CrimoApiFactory factory) : IClassFixt
             Guid.NewGuid(),
             line.StartsWith("IA:", StringComparison.Ordinal) ? MessageAuthor.Ai : MessageAuthor.Contact,
             line[(line.IndexOf(':') + 1)..].Trim(),
-            Now.AddMinutes(index - lines.Length)))];
+            Now.AddMinutes(index - lines.Length),
+            NeedsAnswer: lines[index..].All(item => item.StartsWith("C:", StringComparison.Ordinal))))];
 
     private static IEnumerable<string> MoneyIn(string? text) =>
         Money().Matches(text ?? string.Empty).Select(match => match.Value);

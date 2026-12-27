@@ -117,7 +117,15 @@ public class SendingPolicyTests
         DateTimeOffset? lastInboundAt, ConversationControl control = ConversationControl.Ai)
     {
         var conversation = new Conversation { ContactId = Guid.NewGuid(), CreatedAt = Now };
-        conversation.GiveControlTo(control);
+
+        if (control == ConversationControl.Broker)
+        {
+            conversation.TakeOver();
+        }
+        else if (control == ConversationControl.WaitingBroker)
+        {
+            conversation.CallBroker(HandoffReason.RequestedHuman, "Teste", Now);
+        }
 
         if (lastInboundAt is { } sentAt)
         {

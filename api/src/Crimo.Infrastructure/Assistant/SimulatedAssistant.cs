@@ -112,7 +112,7 @@ internal class SimulatedAssistant : IAssistant
     /// <summary>O "pode sim" só vale como confirmação logo depois de uma data proposta pela IA.</summary>
     private static AssistantReply? ConfirmFollowUp(AssistantRequest request)
     {
-        var answered = request.History.SkipLast(Unanswered(request).Count()).ToList();
+        var answered = request.History.Where(message => !message.NeedsAnswer).ToList();
         var lastRequest = answered.LastOrDefault(message => message.Author == MessageAuthor.Contact);
 
         return lastRequest is not null
@@ -149,9 +149,8 @@ internal class SimulatedAssistant : IAssistant
         where TextOf(message).Contains(fact.Excerpt, StringComparison.Ordinal)
         select new ExtractedFact(fact.Kind, fact.Value, message.Id);
 
-    /// <summary>O que o cliente escreveu depois da última resposta.</summary>
     private static IEnumerable<AssistantMessage> Unanswered(AssistantRequest request) =>
-        request.History.Reverse().TakeWhile(message => message.Author == MessageAuthor.Contact).Reverse();
+        request.History.Where(message => message.NeedsAnswer);
 
     private static bool IsGreeting(AssistantRequest request) =>
         Unanswered(request).All(message => Greetings.Contains(TextOf(message).Trim(' ', '!', '.', ',')));

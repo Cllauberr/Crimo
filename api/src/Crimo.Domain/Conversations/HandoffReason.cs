@@ -16,4 +16,7 @@ public enum HandoffReason
     Media,
     AiFailure,
     SpendLimit,
+
+    /// <summary>O corretor desligou a IA, e o cliente escreveu (RF-007).</summary>
+    AiDisabled,
 }
