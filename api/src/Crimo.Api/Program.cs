@@ -1,13 +1,23 @@
+using System.Text.Json.Serialization;
 using Crimo.Api;
 using Crimo.Api.Auth;
+using Crimo.Api.Contacts;
+using Crimo.Application.Contacts;
 using Crimo.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// O registro padrão de cada pedido inclui o endereço, e a busca leva nome e telefone de cliente.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemFormat.Apply);
 // Pedido malformado é erro de quem chama: responde 400 sem lançar exceção nem encher o log.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddValidation();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ContactService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);
 
@@ -27,6 +37,7 @@ app.UseMiddleware<CsrfMiddleware>();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapAuthEndpoints();
+app.MapContactEndpoints();
 
 await app.RunAsync();
 return 0;
