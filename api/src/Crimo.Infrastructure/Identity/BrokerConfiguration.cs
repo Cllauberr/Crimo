@@ -15,6 +15,8 @@ internal class BrokerConfiguration :
         builder.ToTable("broker");
         builder.Property(broker => broker.Id).ValueGeneratedNever();
         builder.Property(broker => broker.Name).HasMaxLength(200);
+        builder.Property(broker => broker.WhatsAppPhoneNumberId).HasColumnName("whatsapp_phone_number_id").HasMaxLength(100);
+        builder.HasIndex(broker => broker.WhatsAppPhoneNumberId).IsUnique();
     }
 
     public void Configure(EntityTypeBuilder<IdentityUserClaim<Guid>> builder) => builder.ToTable("broker_claim");
