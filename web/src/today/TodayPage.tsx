@@ -104,7 +104,7 @@ function DayItem({ contact, title, children }: DayItemProps) {
     <li>
       <Link to={`/clientes/${contact.id}`} className="flex min-h-16 flex-col px-4 py-3">
         <span className="font-medium wrap-anywhere">
-          {contact.name ?? formatPhone(contact.phone)}
+          {contact.name ?? (contact.phone ? formatPhone(contact.phone) : 'Sem nome')}
         </span>
         <span className="wrap-anywhere">{title}</span>
         <span className="text-sm text-stone-600">{children}</span>

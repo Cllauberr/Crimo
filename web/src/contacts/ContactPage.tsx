@@ -1,11 +1,12 @@
 import { Link, useLocation, useParams } from 'react-router'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useContactDetail } from './contacts'
+import { ConversationSection } from './ConversationSection'
 import { formatPhone } from './formatPhone'
 import { NextActionsSection } from './NextActionsSection'
 import { StageSection } from './StageSection'
 
-/** Ficha do cliente (RF-016). Conversa e fatos entram quando houver mensagens. */
+/** Ficha do cliente (RF-016). Os fatos entram quando a IA os extrair das conversas. */
 export function ContactPage() {
   const contactId = useParams().contactId!
   const detail = useContactDetail(contactId)
@@ -60,6 +61,7 @@ export function ContactPage() {
 
       <StageSection contact={contact} />
       <NextActionsSection contact={contact} actions={nextActions} />
+      <ConversationSection contactId={contact.id} />
     </main>
   )
 }

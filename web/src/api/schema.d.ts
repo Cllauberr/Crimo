@@ -138,6 +138,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{contactId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Histórico, do mais novo ao mais antigo */
+        get: operations["listMessages"];
+        put?: never;
+        /** Responder como corretor; assume a conversa */
+        post: operations["sendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/next-actions/{actionId}": {
         parameters: {
             query?: never;
@@ -362,6 +380,31 @@ export interface components {
             /** Format: date-time */
             dueAt: string;
             note?: string;
+        };
+        MessagePage: {
+            items: components["schemas"]["Message"][];
+            nextCursor: string | null;
+        };
+        Message: {
+            /** Format: uuid */
+            id: string;
+            author: components["schemas"]["Author"];
+            type: components["schemas"]["MessageType"];
+            body: string | null;
+            status: components["schemas"]["MessageStatus"];
+            /** Format: date-time */
+            sentAt: string;
+        };
+        /** @enum {string} */
+        Author: "Contact" | "Ai" | "Broker";
+        /** @enum {string} */
+        MessageType: "Text" | "Audio" | "Image" | "Video" | "Document" | "Template" | "Unsupported";
+        /** @enum {string} */
+        MessageStatus: "Received" | "Queued" | "Sent" | "Delivered" | "Read" | "Failed";
+        MessageSend: {
+            body?: string;
+            /** Format: uuid */
+            templateId?: string;
         };
         NextActionUpdate: {
             /** Format: date-time */
@@ -743,6 +786,63 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             404: components["responses"]["E404"];
+        };
+    };
+    listMessages: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["cursor"];
+                limit?: components["parameters"]["limit"];
+            };
+            header?: never;
+            path: {
+                contactId: components["parameters"]["contactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagePage"];
+                };
+            };
+            401: components["responses"]["E401"];
+            404: components["responses"]["E404"];
+        };
+    };
+    sendMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["parameters"]["contactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageSend"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
         };
     };
     updateNextAction: {
