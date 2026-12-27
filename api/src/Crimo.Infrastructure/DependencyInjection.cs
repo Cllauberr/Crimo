@@ -1,6 +1,8 @@
 using Crimo.Application.Contacts;
+using Crimo.Application.Conversations;
 using Crimo.Application.Knowledge;
 using Crimo.Infrastructure.Contacts;
+using Crimo.Infrastructure.Conversations;
 using Crimo.Infrastructure.Knowledge;
 using Crimo.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +27,7 @@ public static class DependencyInjection
             .UseSnakeCaseNamingConvention());
 
         services.AddScoped<IContactRepository, ContactRepository>();
+        services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IKnowledgeRepository, KnowledgeRepository>();
 
         services.AddHealthChecks().AddDbContextCheck<CrimoDbContext>();

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using Crimo.Api.Auth;
 using Crimo.Application.Contacts;
+using Crimo.Application.Conversations;
 using Crimo.Domain.Contacts;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -53,7 +54,11 @@ public static class ContactEndpoints
     }
 
     private static async Task<Results<Ok<ContactDetailResponse>, NotFound>> GetAsync(
-        Guid contactId, ClaimsPrincipal user, IContactRepository contacts, CancellationToken cancellationToken)
+        Guid contactId,
+        ClaimsPrincipal user,
+        IContactRepository contacts,
+        IConversationRepository conversations,
+        CancellationToken cancellationToken)
     {
         var contact = await contacts.FindAsync(user.GetBrokerId(), contactId, cancellationToken);
 
@@ -63,7 +68,8 @@ public static class ContactEndpoints
         }
 
         var actions = await contacts.ListActionsAsync(contact.Id, cancellationToken);
-        return TypedResults.Ok(ContactDetailResponse.From(contact, actions));
+        var conversation = await conversations.FindAsync(contact.Id, cancellationToken);
+        return TypedResults.Ok(ContactDetailResponse.From(contact, conversation, actions));
     }
 
     private static async Task<IResult> UpdateAsync(

@@ -81,6 +81,10 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_message_at");
+
                     b.Property<string>("LostReason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -112,12 +116,20 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("stage");
 
+                    b.Property<string>("WhatsAppUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("whatsapp_user_id");
+
                     b.HasKey("Id")
                         .HasName("pk_contact");
 
                     b.HasIndex("BrokerId", "Phone")
                         .IsUnique()
                         .HasDatabaseName("ux_contact_broker_id_phone_e164");
+
+                    b.HasIndex("BrokerId", "WhatsAppUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contact_broker_id_whatsapp_user_id");
 
                     b.ToTable("contact", (string)null);
                 });
@@ -214,6 +226,97 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_stage_change_contact_id");
 
                     b.ToTable("stage_change", (string)null);
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id");
+
+                    b.Property<string>("Control")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("control");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("LastInboundAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_inbound_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conversation");
+
+                    b.HasIndex("ContactId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conversation_contact_id");
+
+                    b.ToTable("conversation", (string)null);
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Conversations.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Author")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("author");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ExternalId")
+                        .HasColumnType("text")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message");
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_external_id");
+
+                    b.HasIndex("ConversationId", "SentAt")
+                        .HasDatabaseName("ix_message_conversation_id_sent_at");
+
+                    b.ToTable("message", (string)null);
                 });
 
             modelBuilder.Entity("Crimo.Domain.Knowledge.Faq", b =>
@@ -419,6 +522,11 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("user_name");
 
+                    b.Property<string>("WhatsAppPhoneNumberId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("whatsapp_phone_number_id");
+
                     b.HasKey("Id")
                         .HasName("pk_broker");
 
@@ -428,6 +536,10 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("WhatsAppPhoneNumberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_broker_whatsapp_phone_number_id");
 
                     b.ToTable("broker", (string)null);
                 });
@@ -589,6 +701,26 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_stage_change_contact_contact_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>
+                {
+                    b.HasOne("Crimo.Domain.Contacts.Contact", null)
+                        .WithOne()
+                        .HasForeignKey("Crimo.Domain.Conversations.Conversation", "ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversation_contact_contact_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Conversations.Message", b =>
+                {
+                    b.HasOne("Crimo.Domain.Conversations.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_conversation_conversation_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Knowledge.Faq", b =>

@@ -15,11 +15,13 @@ internal class ContactConfiguration : IEntityTypeConfiguration<Contact>
         builder.Property(contact => contact.Id).ValueGeneratedNever();
         builder.Property(contact => contact.Name).HasMaxLength(Contact.NameMaxLength);
         builder.Property(contact => contact.Phone).HasColumnName("phone_e164").HasMaxLength(16);
+        builder.Property(contact => contact.WhatsAppUserId).HasColumnName("whatsapp_user_id");
         builder.Property(contact => contact.Source).HasMaxLength(Contact.SourceMaxLength);
         builder.Property(contact => contact.Stage).HasConversion<string>().HasMaxLength(20);
         builder.Property(contact => contact.LostReason).HasMaxLength(Contact.LostReasonMaxLength);
         builder.Ignore(contact => contact.IsActive);
         builder.HasOne<Broker>().WithMany().HasForeignKey(contact => contact.BrokerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(contact => new { contact.BrokerId, contact.Phone }).IsUnique().HasDatabaseName(UniquePhoneIndex);
+        builder.HasIndex(contact => new { contact.BrokerId, contact.WhatsAppUserId }).IsUnique();
     }
 }

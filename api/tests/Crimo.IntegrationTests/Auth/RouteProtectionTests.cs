@@ -8,7 +8,7 @@ namespace Crimo.IntegrationTests.Auth;
 
 public class RouteProtectionTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory>
 {
-    private static readonly string[] PublicRoutes = ["/health", "/api/auth/login"];
+    private static readonly string[] PublicRoutes = ["/health", "/api/auth/login", "/webhooks/whatsapp/"];
 
     [Fact]
     public async Task Every_route_requires_login_except_the_public_ones()

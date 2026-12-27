@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Crimo.Domain.Contacts;
+using Crimo.Domain.Conversations;
 
 namespace Crimo.Api.Contacts;
 
@@ -45,25 +46,40 @@ public record ContactResponse(
     string Consent,
     DateTimeOffset? LastMessageAt)
 {
-    // Aceite e mensagens chegam com T-020 e T-016.
+    // O aceite chega com a T-020.
     public static ContactResponse From(Contact contact) =>
-        new(contact.Id, contact.Name, contact.Phone, contact.Source, contact.Stage, contact.LostReason, "Unknown", null);
+        new(
+            contact.Id,
+            contact.Name,
+            contact.Phone,
+            contact.Source,
+            contact.Stage,
+            contact.LostReason,
+            "Unknown",
+            contact.LastMessageAt);
 }
 
 public record ContactPageResponse(IReadOnlyList<ContactResponse> Items, Guid? NextCursor);
 
-public record ConversationResponse(string Control, DateTimeOffset? WindowClosesAt, object? OpenHandoff);
+public record ConversationResponse(
+    ConversationControl Control, DateTimeOffset? WindowClosesAt, object? OpenHandoff)
+{
+    /// <summary>Quem ainda não escreveu não tem conversa; a primeira começa com a IA.</summary>
+    public static ConversationResponse From(Conversation? conversation) =>
+        new(conversation?.Control ?? ConversationControl.Ai, conversation?.WindowClosesAt, null);
+}
 
-/// <summary>Ficha do cliente. Conversa e fatos ficam vazios até as tarefas que os criam.</summary>
+/// <summary>Ficha do cliente. Transferência e fatos ficam vazios até as tarefas que os criam.</summary>
 public record ContactDetailResponse(
     ContactResponse Contact,
     ConversationResponse Conversation,
     IReadOnlyList<object> Facts,
     IReadOnlyList<NextActionResponse> NextActions)
 {
-    public static ContactDetailResponse From(Contact contact, IReadOnlyList<NextAction> actions) => new(
+    public static ContactDetailResponse From(
+        Contact contact, Conversation? conversation, IReadOnlyList<NextAction> actions) => new(
         ContactResponse.From(contact),
-        new ConversationResponse("Ai", null, null),
+        ConversationResponse.From(conversation),
         [],
         [.. actions.Select(NextActionResponse.From)]);
 }

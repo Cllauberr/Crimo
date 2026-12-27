@@ -1,8 +1,10 @@
 using Crimo.Api;
 using Crimo.Api.Auth;
 using Crimo.Api.Contacts;
+using Crimo.Api.Conversations;
 using Crimo.Api.Knowledge;
 using Crimo.Application.Contacts;
+using Crimo.Application.Conversations;
 using Crimo.Application.Knowledge;
 using Crimo.Infrastructure;
 
@@ -23,6 +25,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<NextActionService>();
+builder.Services.AddScoped<ConversationService>();
 builder.Services.AddScoped<KnowledgeService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);
@@ -46,6 +49,8 @@ app.MapAuthEndpoints();
 app.MapContactEndpoints();
 app.MapNextActionEndpoints();
 app.MapDayEndpoints();
+app.MapMessageEndpoints();
+app.MapWebhookEndpoints();
 app.MapKnowledgeEndpoints();
 
 await app.RunAsync();

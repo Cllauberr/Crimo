@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using Crimo.Api.Auth;
 using Crimo.IntegrationTests.Auth;
@@ -30,28 +29,5 @@ public class ContactLogTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFa
         Assert.NotEmpty(logs.Entries);
         Assert.DoesNotContain(logs.Entries, entry =>
             entry.Contains("zuleica", StringComparison.OrdinalIgnoreCase) || entry.Contains("77770001"));
-    }
-
-    private sealed class LogCollector : ILoggerProvider, ILogger
-    {
-        public ConcurrentQueue<string> Entries { get; } = new();
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
-        {
-            Entries.Enqueue(state.ToString()!);
-            return null;
-        }
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Entries.Enqueue($"{formatter(state, exception)} {exception}");
-
-        public void Dispose()
-        {
-        }
     }
 }

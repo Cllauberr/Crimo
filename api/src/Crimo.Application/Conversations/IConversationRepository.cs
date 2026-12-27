@@ -1,0 +1,41 @@
+using Crimo.Domain.Audit;
+using Crimo.Domain.Contacts;
+using Crimo.Domain.Conversations;
+
+namespace Crimo.Application.Conversations;
+
+public interface IConversationRepository
+{
+    /// <summary>
+    /// Corretor que atende neste número do WhatsApp. Outro recebimento para ele espera até
+    /// <see cref="CommitAsync"/>: dois eventos ao mesmo tempo não criam o cliente nem a mensagem em dobro.
+    /// </summary>
+    Task<Guid?> LockBrokerAsync(string phoneNumberId, CancellationToken cancellationToken);
+
+    Task<bool> HasMessageAsync(string externalId, CancellationToken cancellationToken);
+
+    Task<Contact?> FindContactByUserIdAsync(Guid brokerId, string userId, CancellationToken cancellationToken);
+
+    Task<Contact?> FindContactByPhoneAsync(Guid brokerId, string phone, CancellationToken cancellationToken);
+
+    /// <summary>Confira antes de quem é o cliente.</summary>
+    Task<Conversation?> FindAsync(Guid contactId, CancellationToken cancellationToken);
+
+    /// <summary>Da mais nova para a mais antiga, começando depois de <paramref name="after"/>.</summary>
+    Task<IReadOnlyList<Message>> ListMessagesAsync(
+        Guid contactId, Guid? after, int count, CancellationToken cancellationToken);
+
+    void Add(Contact contact);
+
+    void Add(NextAction action);
+
+    void Add(AuditEntry entry);
+
+    void Add(Conversation conversation);
+
+    void Add(Message message);
+
+    Task SaveAsync(CancellationToken cancellationToken);
+
+    Task CommitAsync(CancellationToken cancellationToken);
+}
