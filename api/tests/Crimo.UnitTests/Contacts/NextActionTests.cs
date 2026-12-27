@@ -1,3 +1,4 @@
+using Crimo.Domain;
 using Crimo.Domain.Contacts;
 using Xunit;
 
@@ -16,6 +17,12 @@ public class NextActionTests
         Assert.Equal(DateTimeOffset.Parse(expected), action.DueAt);
         Assert.Equal(TimeSpan.Zero, action.DueAt.Offset);
     }
+
+    [Theory]
+    [InlineData("2027-03-10T00:00:00-03:00")]
+    [InlineData("2027-03-10T23:59:59-03:00")]
+    public void Today_ends_at_midnight_in_Fortaleza(string now) =>
+        Assert.Equal(DateTimeOffset.Parse("2027-03-11T03:00:00Z"), BrokerCalendar.EndOfToday(DateTimeOffset.Parse(now)));
 
     [Theory]
     [InlineData("2027-03-10T00:00:00-03:00", true)] // hoje, mesmo com a hora passada

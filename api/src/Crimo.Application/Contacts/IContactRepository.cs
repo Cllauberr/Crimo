@@ -21,6 +21,9 @@ public interface IContactRepository
     /// <summary>As pendentes primeiro, da mais próxima para a mais distante. Confira antes de quem é o cliente.</summary>
     Task<IReadOnlyList<NextAction>> ListActionsAsync(Guid contactId, CancellationToken cancellationToken);
 
+    /// <summary>Ações pendentes de todos os clientes que vencem antes do instante, da mais antiga para a mais nova.</summary>
+    Task<IReadOnlyList<DueAction>> ListDueActionsAsync(Guid brokerId, DateTimeOffset before, CancellationToken cancellationToken);
+
     /// <summary>Do cadastro mais novo para o mais antigo, começando depois de <see cref="ContactFilter.After"/>.</summary>
     Task<IReadOnlyList<Contact>> ListAsync(Guid brokerId, ContactFilter filter, int count, CancellationToken cancellationToken);
 
