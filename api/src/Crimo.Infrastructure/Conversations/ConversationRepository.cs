@@ -103,6 +103,18 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
         return await TargetOf(conversationId).SingleOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<ConversationTarget?> LockContactTargetAsync(
+        Guid contactId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        context.ChangeTracker.Clear();
+        await context.Database.BeginTransactionAsync(cancellationToken);
+        await LockContactAsync(contactId, cancellationToken);
+
+        return await context.Contacts.AnyAsync(contact => contact.Id == contactId, cancellationToken)
+            ? await FindOrCreateTargetAsync(contactId, now, cancellationToken)
+            : null;
+    }
+
     public async Task<(ConversationTarget Target, NextAction Action)?> LockActionTargetAsync(
         Guid actionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -114,21 +126,9 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
             .SingleOrDefaultAsync(cancellationToken);
         await LockContactAsync(contactId, cancellationToken);
 
-        if (await context.NextActions.SingleOrDefaultAsync(action => action.Id == actionId, cancellationToken) is not { } found)
-        {
-            return null;
-        }
-
-        var conversation = await FindAsync(contactId, cancellationToken);
-
-        if (conversation is null)
-        {
-            conversation = new Conversation { ContactId = contactId, CreatedAt = now };
-            context.Conversations.Add(conversation);
-            await context.SaveChangesAsync(cancellationToken);
-        }
-
-        return (await TargetOf(conversation.Id).SingleAsync(cancellationToken), found);
+        return await context.NextActions.SingleOrDefaultAsync(action => action.Id == actionId, cancellationToken) is { } found
+            ? (await FindOrCreateTargetAsync(contactId, now, cancellationToken), found)
+            : null;
     }
 
     public Task<Message?> FindMessageAsync(Guid messageId, CancellationToken cancellationToken) =>
@@ -226,6 +226,21 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
             cancellationToken);
         await context.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM contact WHERE id = {contactId} FOR UPDATE", cancellationToken);
+    }
+
+    private async Task<ConversationTarget> FindOrCreateTargetAsync(
+        Guid contactId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var conversation = await FindAsync(contactId, cancellationToken);
+
+        if (conversation is null)
+        {
+            conversation = new Conversation { ContactId = contactId, CreatedAt = now };
+            context.Conversations.Add(conversation);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return await TargetOf(conversation.Id).SingleAsync(cancellationToken);
     }
 
     private IQueryable<ConversationTarget> TargetOf(Guid conversationId) =>

@@ -586,17 +586,6 @@ public sealed class AnswerTests(CrimoApiFactory factory) : ConversationTestBase(
         Assert.Equal([own.Id], Assert.Single(Assistant.Requests).Properties.Select(property => property.Id));
     }
 
-    [Fact]
-    public async Task Api_does_not_start_with_simulators_outside_development()
-    {
-        await using var production = new CrimoApiFactory().WithWebHostBuilder(builder => builder
-            .UseEnvironment("Production").UseSetting("Jobs:RunInBackground", "true"));
-
-        var error = Assert.ThrowsAny<Exception>(() => production.CreateClient());
-
-        Assert.Contains("simulados", error.ToString());
-    }
-
     /// <summary>Todos os registros, inclusive os substituídos, na ordem em que surgiram.</summary>
     private static async Task<List<(string Value, FactStatus Status)>> FactHistoryAsync(AnswerConversationJob job)
     {

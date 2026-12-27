@@ -205,7 +205,11 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
 
         public bool Fails { get; set; }
 
-        public List<MessageTemplate> Templates { get; } = [new(MessageTemplate.FollowUp, "Podemos continuar nossa conversa?")];
+        public List<MessageTemplate> Templates { get; } =
+        [
+            new(MessageTemplate.FollowUp, "Podemos continuar nossa conversa?"),
+            new(MessageTemplate.Reactivation, "Ainda procura imóvel?"),
+        ];
 
         public Task<IReadOnlyList<MessageTemplate>> ListApprovedTemplatesAsync(
             string phoneNumberId, CancellationToken cancellationToken) =>

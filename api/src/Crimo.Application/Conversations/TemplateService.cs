@@ -39,8 +39,8 @@ public class TemplateService(
         (await whatsApp.ListApprovedTemplatesAsync(target.PhoneNumberId!, cancellationToken))
             .FirstOrDefault(template => template.Name == name);
 
-    /// <summary>Não grava: entra junto com o que quem chama estiver gravando, com o cliente já travado.</summary>
-    public void Queue(ConversationTarget target, MessageTemplate template)
+    /// <summary>Não grava: entra junto com o que quem chama estiver gravando, com o cliente já travado. Devolve o id da mensagem.</summary>
+    public Guid Queue(ConversationTarget target, MessageTemplate template)
     {
         var now = clock.GetUtcNow();
         var message = new Message
@@ -57,6 +57,7 @@ public class TemplateService(
         target.Contact.RegisterMessage(now);
         conversations.Add(message);
         jobs.Add(SendTemplateJob.Type, new SendTemplateJob(target.Conversation.Id, message.Id), now);
+        return message.Id;
     }
 
     /// <summary>Confere tudo de novo antes de sair: o cliente pode ter recusado enquanto a mensagem esperava (T-07).</summary>

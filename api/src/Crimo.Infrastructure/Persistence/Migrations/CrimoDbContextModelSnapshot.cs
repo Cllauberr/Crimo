@@ -721,6 +721,78 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("push_subscription", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Reactivation.ReactivationBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BrokerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broker_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("InterruptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("interrupted_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reactivation_batch");
+
+                    b.HasIndex("BrokerId", "CreatedAt")
+                        .HasDatabaseName("ix_reactivation_batch_broker_id_created_at");
+
+                    b.ToTable("reactivation_batch", (string)null);
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Reactivation.ReactivationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reactivation_item");
+
+                    b.HasIndex("ContactId")
+                        .HasDatabaseName("ix_reactivation_item_contact_id");
+
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_reactivation_item_message_id");
+
+                    b.HasIndex("BatchId", "ContactId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reactivation_item_batch_id_contact_id");
+
+                    b.ToTable("reactivation_item", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Infrastructure.Identity.Broker", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1093,6 +1165,39 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_push_subscription_broker_broker_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Reactivation.ReactivationBatch", b =>
+                {
+                    b.HasOne("Crimo.Infrastructure.Identity.Broker", null)
+                        .WithMany()
+                        .HasForeignKey("BrokerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reactivation_batch_broker_broker_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Reactivation.ReactivationItem", b =>
+                {
+                    b.HasOne("Crimo.Domain.Reactivation.ReactivationBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reactivation_item_reactivation_batch_batch_id");
+
+                    b.HasOne("Crimo.Domain.Contacts.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reactivation_item_contact_contact_id");
+
+                    b.HasOne("Crimo.Domain.Conversations.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_reactivation_item_message_message_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

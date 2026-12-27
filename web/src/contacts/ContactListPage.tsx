@@ -45,6 +45,12 @@ export function ContactListPage() {
           Novo cliente
         </Link>
       </header>
+      <Link
+        to="/clientes/antigos"
+        className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"
+      >
+        Retomar clientes antigos
+      </Link>
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <input

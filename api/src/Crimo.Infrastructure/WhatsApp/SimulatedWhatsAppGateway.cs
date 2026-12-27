@@ -11,6 +11,10 @@ internal class SimulatedWhatsAppGateway : IWhatsAppGateway
             MessageTemplate.FollowUp,
             "Olá! Aqui é o assistente virtual do corretor. Podemos continuar nossa conversa sobre imóveis? "
             + "Se não quiser mais receber mensagens, é só avisar."),
+        new(
+            MessageTemplate.Reactivation,
+            "Olá! Aqui é o assistente virtual do corretor. Há um tempo conversamos sobre imóveis. Você ainda está "
+            + "procurando? Se não quiser mais receber mensagens, é só avisar."),
     ];
 
     public Task<IReadOnlyList<MessageTemplate>> ListApprovedTemplatesAsync(

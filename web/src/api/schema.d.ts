@@ -312,6 +312,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reactivation/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clientes antigos (RF-012) */
+        get: operations["listReactivationCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reactivation/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Iniciar lote (RF-012) */
+        post: operations["startReactivationBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reactivation/batches/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Andamento do último lote (RF-012) */
+        get: operations["getLatestReactivationBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -532,6 +583,39 @@ export interface components {
         /** @description Os outros ajustes entram com a tarefa que usar cada um. */
         AiSettings: {
             isEnabled: boolean;
+        };
+        CandidatePage: {
+            items: components["schemas"]["Candidate"][];
+            nextCursor: string | null;
+        };
+        Candidate: {
+            contact: components["schemas"]["Contact"];
+            lastTopic: string | null;
+            canSend: boolean;
+            /** @description Por que não dá para enviar; vazio quando dá */
+            obstacle: string | null;
+        };
+        BatchCreate: {
+            contactIds: string[];
+        };
+        BatchStarted: {
+            /** Format: uuid */
+            id: string;
+        };
+        Batch: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "Sending" | "Finished" | "Interrupted";
+            /** Format: date-time */
+            createdAt: string;
+            items: components["schemas"]["BatchItem"][];
+        };
+        BatchItem: {
+            contact: components["schemas"]["Contact"];
+            /** @enum {string} */
+            status: "Waiting" | "Sent" | "NotSent";
+            reason: string | null;
         };
     };
     responses: {
@@ -1248,6 +1332,86 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+        };
+    };
+    listReactivationCandidates: {
+        parameters: {
+            query?: {
+                consent?: "Granted" | "Unknown";
+                cursor?: components["parameters"]["cursor"];
+                limit?: components["parameters"]["limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatePage"];
+                };
+            };
+            401: components["responses"]["E401"];
+        };
+    };
+    startReactivationBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchStarted"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            409: components["responses"]["E409"];
+        };
+    };
+    getLatestReactivationBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"];
+                };
+            };
+            /** @description Nenhum lote foi iniciado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["E401"];
         };
     };
