@@ -23,6 +23,7 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
 {
     private const string Route = "/api/reactivation/batches";
 
+    private readonly HashSet<Guid> _done = [];
     private int _phones = 100;
 
     [Fact]
@@ -41,7 +42,7 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         var times = (await JobsAsync(ReactivationJob.Type)).Select(job => job.RunAt).Order().ToList();
         Assert.Equal(Enumerable.Range(0, 4).Select(minute => Clock.GetUtcNow().AddMinutes(minute)), times);
 
-        await RunBatchAsync();
+        Assert.Equal([1, 1, 1, 1], await RunByTheClockAsync(minutes: 5));
         await RunBatchAsync();
 
         Assert.Equal(4, Gateway.Sent.Count);
@@ -127,6 +128,7 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         await StartAsync(client, contacts);
         var jobs = await JobsAsync(ReactivationJob.Type);
         await RunAsync(jobs[0]);
+        Clock.Advance(TimeSpan.FromMinutes(1));
         await RunAsync(jobs[1]);
         Clock.Advance(TimeSpan.FromMinutes(1));
         await RefuseAsync(contacts[0].Id);
@@ -186,6 +188,39 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         await RunBatchAsync();
 
         Assert.Single(Gateway.Sent);
+    }
+
+    [Theory]
+    [InlineData("passa das 20 h")]
+    [InlineData("servidor parado")]
+    public async Task Delayed_messages_still_leave_one_per_minute(string delay)
+    {
+        await GoToMorningAsync();
+        var isLate = delay == "passa das 20 h";
+
+        if (isLate)
+        {
+            // 19h58: duas mensagens saem hoje, e quatro ficam para amanhã.
+            Clock.Advance(TimeSpan.FromHours(11) - TimeSpan.FromMinutes(2));
+        }
+
+        var contacts = await AddAsync(6);
+        using var client = await LogInAsync();
+        await StartAsync(client, contacts);
+
+        if (isLate)
+        {
+            Assert.Equal([1, 1], await RunByTheClockAsync(minutes: 10));
+            Clock.Advance(BrokerCalendar.NextSendingTime(Clock.GetUtcNow()) - Clock.GetUtcNow());
+            Assert.Equal([1, 1, 1, 1], await RunByTheClockAsync(minutes: 10));
+        }
+        else
+        {
+            Clock.Advance(TimeSpan.FromHours(1));
+            Assert.Equal([1, 1, 1, 1, 1, 1], await RunByTheClockAsync(minutes: 10));
+        }
+
+        Assert.Equal(6, Gateway.Sent.Select(sent => sent.Recipient.Phone).Distinct().Count());
     }
 
     [Fact]
@@ -292,6 +327,31 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
     private static async Task<List<JsonElement>> CandidatesAsync(HttpClient client) =>
         [.. (await client.GetFromJsonAsync<JsonElement>("/api/reactivation/candidates", CancellationToken))
             .GetProperty("items").EnumerateArray()];
+
+    /// <summary>Roda como a fila, só o que já venceu, e diz quantas mensagens saíram em cada minuto com envio.</summary>
+    private async Task<List<int>> RunByTheClockAsync(int minutes)
+    {
+        var perMinute = new List<int>();
+
+        for (var minute = 0; minute < minutes; minute++)
+        {
+            var before = Gateway.Sent.Count;
+
+            foreach (var job in (await JobsAsync(ReactivationJob.Type)).Where(job => job.RunAt <= Clock.GetUtcNow()))
+            {
+                if (_done.Add(job.Id))
+                {
+                    await RunAsync(job);
+                }
+            }
+
+            await DeliverAsync();
+            perMinute.Add(Gateway.Sent.Count - before);
+            Clock.Advance(ReactivationBatch.Interval);
+        }
+
+        return [.. perMinute.Where(count => count > 0)];
+    }
 
     private async Task RunBatchAsync()
     {
