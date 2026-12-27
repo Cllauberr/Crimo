@@ -24,6 +24,7 @@ public static class ContactEndpoints
         group.MapPost("/import", ImportAsync);
         group.MapGet("/{contactId:guid}", GetAsync);
         group.MapPatch("/{contactId:guid}", UpdateAsync);
+        group.MapDelete("/{contactId:guid}", EraseAsync);
         group.MapPut("/{contactId:guid}/stage", ChangeStageAsync);
         group.MapPut("/{contactId:guid}/consent", RegisterConsentAsync);
         group.MapPatch("/{contactId:guid}/facts/{factId:guid}", ConfirmFactAsync);
@@ -127,6 +128,12 @@ public static class ContactEndpoints
 
         return ToResponse(result, TypedResults.Ok);
     }
+
+    private static async Task<Results<NoContent, NotFound>> EraseAsync(
+        Guid contactId, ClaimsPrincipal user, ContactService service, CancellationToken cancellationToken) =>
+        await service.EraseAsync(user.GetBrokerId(), contactId, cancellationToken)
+            ? TypedResults.NoContent()
+            : TypedResults.NotFound();
 
     private static async Task<IResult> ChangeStageAsync(
         Guid contactId,

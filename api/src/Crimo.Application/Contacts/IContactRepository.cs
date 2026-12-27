@@ -57,6 +57,12 @@ public interface IContactRepository
 
     void Add(AuditEntry entry);
 
+    /// <summary>
+    /// Apaga a conversa, os fatos, os aceites, as ações, as etapas e os trabalhos do cliente, já travado junto com o
+    /// corretor. Vale quando <see cref="TrySaveAsync"/> gravar.
+    /// </summary>
+    Task DeleteHistoryAsync(Guid contactId, CancellationToken cancellationToken);
+
     /// <summary>Devolve falso, sem gravar nada e esquecendo o que foi adicionado, quando outro cadastro do corretor já usa o telefone.</summary>
     Task<bool> TrySaveAsync(CancellationToken cancellationToken);
 }
