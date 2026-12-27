@@ -91,6 +91,11 @@ type SaveResponse<Saved> = { data?: Saved; error?: unknown; response: Response }
 
 function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>) {
   const queryClient = useQueryClient()
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
+    ])
 
   return useMutation({
     mutationFn: async (body: Body) => {
@@ -99,10 +104,10 @@ function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>
       return data
     },
     // Esperar a atualização mantém os botões travados até a tela mostrar o resultado.
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
-        queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
-      ]),
+    onSuccess: refresh,
+    onError: async (error) => {
+      // 404 e 409: outro aparelho mudou o cadastro, e a tela está desatualizada.
+      if (error instanceof ApiError && [404, 409].includes(error.status)) await refresh()
+    },
   })
 }
