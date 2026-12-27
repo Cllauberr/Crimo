@@ -5,7 +5,10 @@ export function FieldNote({ id, hint, error }: FieldNoteProps) {
   if (!note) return null
 
   return (
-    <p id={id} className={error ? 'text-sm text-red-700' : 'text-sm text-stone-600'}>
+    <p
+      id={id}
+      className={`text-sm whitespace-pre-line ${error ? 'text-red-700' : 'text-stone-600'}`}
+    >
       {note}
     </p>
   )
