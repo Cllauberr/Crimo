@@ -47,6 +47,15 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             .ThenBy(action => action.DueAt)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ContactFact>> ListFactsAsync(Guid contactId, CancellationToken cancellationToken) =>
+        await context.ContactFacts
+            .Where(fact => fact.ContactId == contactId && fact.Status != FactStatus.Superseded)
+            .OrderBy(fact => fact.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+    public Task<bool> HasFactAsync(Guid contactId, Guid factId, CancellationToken cancellationToken) =>
+        context.ContactFacts.AnyAsync(fact => fact.Id == factId && fact.ContactId == contactId, cancellationToken);
+
     public async Task<IReadOnlyList<DueAction>> ListDueActionsAsync(
         Guid brokerId, DateTimeOffset before, CancellationToken cancellationToken) =>
         await (
@@ -95,6 +104,8 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
     public void Add(Contact contact) => context.Contacts.Add(contact);
 
     public void Add(NextAction action) => context.NextActions.Add(action);
+
+    public void Add(ContactFact fact) => context.ContactFacts.Add(fact);
 
     public void Add(ConsentRecord record) => context.ConsentRecords.Add(record);
 

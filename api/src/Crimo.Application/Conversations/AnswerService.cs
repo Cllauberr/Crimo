@@ -15,7 +15,9 @@ namespace Crimo.Application.Conversations;
 public class AnswerService(
     IConversationRepository conversations,
     IKnowledgeRepository knowledge,
+    IContactRepository contactRepository,
     ContactService contacts,
+    FactService facts,
     IAssistant assistant,
     IWhatsAppGateway whatsApp,
     TimeProvider clock)
@@ -48,12 +50,15 @@ public class AnswerService(
         var refusal = SendingPolicy.CheckReply(
             MessageAuthor.Ai, target.Contact, target.Conversation, history[^1].CreatedAt, clock.GetUtcNow());
 
-        if (refusal is SendingRefusal.AiNotInControl or SendingRefusal.ConsentRevoked)
+        var hasText = Unanswered(history).Any(message => !string.IsNullOrWhiteSpace(message.Body));
+
+        // Com o corretor no comando, a IA ainda lê: guarda os fatos e obedece ao pedido para parar (MC-16).
+        if (refusal == SendingRefusal.ConsentRevoked || (refusal == SendingRefusal.AiNotInControl && !hasText))
         {
             return;
         }
 
-        var (answer, run) = Unanswered(history).Any(message => !string.IsNullOrWhiteSpace(message.Body))
+        var (answer, run) = hasText
             ? await AskAssistantAsync(target, history, cancellationToken)
             : (Answer.Media, null);
 
@@ -61,7 +66,7 @@ public class AnswerService(
         // ainda lê o texto, porque um pedido para parar vale sempre.
         if (answer.Outcome != AiRunOutcome.ConsentRevoked)
         {
-            answer = refusal == SendingRefusal.WindowClosed ? Answer.TooLate
+            answer = refusal == SendingRefusal.WindowClosed ? Answer.TooLate with { Facts = answer.Facts }
                 : Unanswered(history).Any(message => message.Type != MessageType.Text) ? WithMedia(answer)
                 : answer;
         }
@@ -121,7 +126,9 @@ public class AnswerService(
         var brokerId = target.Contact.BrokerId;
         var request = new AssistantRequest(
             BrokerCalendar.DayOf(clock.GetUtcNow()),
-            WithoutHandledRefusal(target.Contact, history),
+            [.. WithoutHandledRefusal(target.Contact, history).Select(AssistantMessage.From)],
+            [.. (await contactRepository.ListFactsAsync(target.Contact.Id, cancellationToken))
+                .Select(fact => new KnownFact(fact.Kind, fact.Value))],
             await knowledge.ListPropertiesAsync(brokerId, cancellationToken),
             [.. (await knowledge.ListFaqsAsync(brokerId, cancellationToken)).Where(faq => faq.IsActive)]);
 
@@ -145,7 +152,7 @@ public class AnswerService(
     /// <summary>Se a IA também chamou o corretor, o motivo dela diz mais que a mídia.</summary>
     private static Answer WithMedia(Answer answer) => answer is { Outcome: AiRunOutcome.HandedOff, Handoff: { } handoff }
         ? answer with { Handoff = handoff with { Summary = $"Também enviou áudio, imagem ou outro conteúdo. {handoff.Summary}" } }
-        : Answer.Media;
+        : Answer.Media with { Facts = answer.Facts };
 
     private static Answer Judge(AssistantReply reply, AssistantRequest request)
     {
@@ -160,11 +167,19 @@ public class AnswerService(
             && RegisteredAmounts.CoverAllIn(text, request.Properties, request.Faqs)
             && reply.Sources.All(known.Contains);
 
-        return (reply.Handoff, isSafe) switch
+        var answer = (reply.Handoff, isSafe) switch
         {
             (null, true) => new Answer(reply.Text, Handoff: null, AiRunOutcome.Answered),
             (null, false) => Answer.Blocked,
             ({ } handoff, _) => new Answer(isSafe ? reply.Text : HandoffNotice, handoff, AiRunOutcome.HandedOff),
+        };
+
+        // Fato sem uma mensagem do cliente por trás é invenção (RF-004).
+        return answer with
+        {
+            Facts = [.. reply.Facts.Where(fact => Enum.IsDefined(fact.Kind)
+                && !string.IsNullOrWhiteSpace(fact.Value)
+                && request.History.Any(message => message.Id == fact.MessageId && message.Author == MessageAuthor.Contact))],
         };
     }
 
@@ -186,14 +201,16 @@ public class AnswerService(
             ? null
             : SendingPolicy.CheckReply(MessageAuthor.Ai, target.Contact, target.Conversation, latest[^1].CreatedAt, now);
 
-        if (!IsWaitingFor(job, latest) || refusal is SendingRefusal.AiNotInControl or SendingRefusal.ConsentRevoked)
+        if (!IsWaitingFor(job, latest) || refusal == SendingRefusal.ConsentRevoked)
         {
             AddRun(AiRunOutcome.Discarded);
             await SaveAsync(cancellationToken);
             return false;
         }
 
-        AddRun(answer.Outcome);
+        var isReadOnly = refusal == SendingRefusal.AiNotInControl;
+        AddRun(isReadOnly && answer.Outcome != AiRunOutcome.ConsentRevoked ? AiRunOutcome.ReadOnly : answer.Outcome);
+        await facts.DeclareAsync(target.Contact.Id, answer.Facts, cancellationToken);
 
         if (answer.Outcome == AiRunOutcome.ConsentRevoked)
         {
@@ -220,7 +237,7 @@ public class AnswerService(
         }
 
         // A janela pode ter fechado enquanto a IA escrevia.
-        var handoff = answer.Handoff
+        var handoff = isReadOnly ? null : answer.Handoff
             ?? (refusal is null || answer.Outcome == AiRunOutcome.ConsentRevoked ? null : Answer.TooLate.Handoff);
 
         if (handoff is not null)
@@ -306,6 +323,8 @@ public class AnswerService(
 
     private sealed record Answer(string? Text, HandoffRequest? Handoff, AiRunOutcome Outcome)
     {
+        public IReadOnlyList<ExtractedFact> Facts { get; init; } = [];
+
         public static readonly Answer Blocked = CallBroker(
             HandoffReason.AiFailure, "A resposta da IA não passou na conferência e não foi enviada. Veja a última mensagem do cliente.");
 

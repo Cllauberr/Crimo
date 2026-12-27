@@ -21,6 +21,12 @@ public interface IContactRepository
     /// <summary>As pendentes primeiro, da mais próxima para a mais distante. Confira antes de quem é o cliente.</summary>
     Task<IReadOnlyList<NextAction>> ListActionsAsync(Guid contactId, CancellationToken cancellationToken);
 
+    /// <summary>Os fatos atuais, sem os substituídos. Confira antes de quem é o cliente.</summary>
+    Task<IReadOnlyList<ContactFact>> ListFactsAsync(Guid contactId, CancellationToken cancellationToken);
+
+    /// <summary>Conta também os substituídos.</summary>
+    Task<bool> HasFactAsync(Guid contactId, Guid factId, CancellationToken cancellationToken);
+
     /// <summary>Ações pendentes de todos os clientes que vencem antes do instante, da mais antiga para a mais nova.</summary>
     Task<IReadOnlyList<DueAction>> ListDueActionsAsync(Guid brokerId, DateTimeOffset before, CancellationToken cancellationToken);
 
@@ -32,6 +38,8 @@ public interface IContactRepository
     void Add(StageChange change);
 
     void Add(ConsentRecord record);
+
+    void Add(ContactFact fact);
 
     void Add(NextAction action);
 

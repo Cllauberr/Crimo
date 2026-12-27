@@ -84,17 +84,34 @@ public record ConversationResponse(
         openHandoff is null ? null : HandoffResponse.From(openHandoff));
 }
 
-/// <summary>Ficha do cliente. Os fatos ficam vazios até a T-024.</summary>
+public record FactCorrectionRequest(
+    [property: Required(ErrorMessage = "Informe o valor.")]
+    [property: MaxLength(ContactFact.ValueMaxLength, ErrorMessage = "Valor longo demais.")]
+    [property: PlainText]
+    string? Value);
+
+public record FactResponse(Guid Id, FactKind Kind, string Value, FactStatus Status, Guid? SourceMessageId)
+{
+    public static FactResponse From(ContactFact fact) =>
+        new(fact.Id, fact.Kind, fact.Value, fact.Status, fact.SourceMessageId);
+}
+
+/// <summary>Ficha do cliente (RF-016).</summary>
 public record ContactDetailResponse(
     ContactResponse Contact,
     ConversationResponse Conversation,
-    IReadOnlyList<object> Facts,
+    IReadOnlyList<FactResponse> Facts,
     IReadOnlyList<NextActionResponse> NextActions)
 {
     public static ContactDetailResponse From(
-        Contact contact, Conversation? conversation, Handoff? openHandoff, IReadOnlyList<NextAction> actions) => new(
+        Contact contact,
+        Conversation? conversation,
+        Handoff? openHandoff,
+        IReadOnlyList<ContactFact> facts,
+        IReadOnlyList<NextAction> actions) => new(
         ContactResponse.From(contact),
         ConversationResponse.From(conversation, openHandoff),
-        [],
+        // Na ordem das perguntas; a divergência vem logo depois do valor confirmado.
+        [.. facts.OrderBy(fact => fact.Kind).ThenBy(fact => fact.Status).Select(FactResponse.From)],
         [.. actions.Select(NextActionResponse.From)]);
 }
