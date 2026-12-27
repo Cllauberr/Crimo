@@ -92,7 +92,6 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnName("name");
 
                     b.Property<string>("Phone")
-                        .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("phone_e164");

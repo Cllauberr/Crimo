@@ -38,7 +38,7 @@ public record StageChangeRequest(
 public record ContactResponse(
     Guid Id,
     string? Name,
-    string Phone,
+    string? Phone,
     string Source,
     Stage Stage,
     string? LostReason,

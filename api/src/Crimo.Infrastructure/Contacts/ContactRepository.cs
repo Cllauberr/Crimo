@@ -79,8 +79,8 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
 
             query = query.Where(contact =>
                 contact.SearchName!.Contains(name)
-                || (searchPhone && contact.Phone.Contains(digits))
-                || contact.Phone == fullPhone);
+                || (searchPhone && contact.Phone!.Contains(digits))
+                || (fullPhone != null && contact.Phone == fullPhone));
         }
 
         if (filter.After is { } after)
