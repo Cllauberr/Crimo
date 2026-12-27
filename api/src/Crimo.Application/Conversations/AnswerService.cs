@@ -37,7 +37,7 @@ public class AnswerService(
     {
         await SendPendingRepliesAsync(job, cancellationToken);
 
-        var history = await conversations.ListRecentAsync(job.ConversationId, HistoryLimit, cancellationToken);
+        var history = WithoutUnsent(await conversations.ListRecentAsync(job.ConversationId, HistoryLimit, cancellationToken));
 
         if (!IsWaitingFor(job, history)
             || await conversations.FindTargetAsync(job.ConversationId, cancellationToken) is not { } target)
@@ -45,17 +45,25 @@ public class AnswerService(
             return;
         }
 
-        var refusal = SendingPolicy.CheckReply(MessageAuthor.Ai, target.Contact, target.Conversation, clock.GetUtcNow());
+        var refusal = SendingPolicy.CheckReply(
+            MessageAuthor.Ai, target.Contact, target.Conversation, history[^1].CreatedAt, clock.GetUtcNow());
 
         if (refusal is SendingRefusal.AiNotInControl or SendingRefusal.ConsentRevoked)
         {
             return;
         }
 
-        // Fora da janela não dá para responder, e a IA não interpreta áudio nem imagem (RF-009).
-        var (answer, run) = refusal is not null || HasMedia(history)
-            ? (Answer.CallBroker, null)
-            : await AskAssistantAsync(target, history, cancellationToken);
+        var (answer, run) = Unanswered(history).Any(message => !string.IsNullOrWhiteSpace(message.Body))
+            ? await AskAssistantAsync(target, history, cancellationToken)
+            : (Answer.CallBroker, null);
+
+        // Fora da janela não dá para responder, e a IA não interpreta áudio nem imagem (RF-009). Nos dois casos ela
+        // ainda lê o texto, porque um pedido para parar vale sempre.
+        if (answer.Outcome != AiRunOutcome.ConsentRevoked
+            && (refusal is not null || Unanswered(history).Any(message => message.Type != MessageType.Text)))
+        {
+            answer = Answer.CallBroker;
+        }
 
         if (await RecordAsync(job, answer, run, cancellationToken))
         {
@@ -89,10 +97,12 @@ public class AnswerService(
     private static bool IsWaitingFor(AnswerConversationJob job, IReadOnlyList<Message> history) =>
         history.LastOrDefault()?.Id == job.MessageId;
 
-    private static bool HasMedia(IReadOnlyList<Message> history) => history
-        .Reverse()
-        .TakeWhile(message => message.Author == MessageAuthor.Contact)
-        .Any(message => message.Type != MessageType.Text);
+    private static IEnumerable<Message> Unanswered(IReadOnlyList<Message> history) =>
+        history.Reverse().TakeWhile(message => message.Author == MessageAuthor.Contact);
+
+    /// <summary>O que o cliente não recebeu não faz parte da conversa, nem conta como resposta.</summary>
+    private static IReadOnlyList<Message> WithoutUnsent(IReadOnlyList<Message> history) =>
+        [.. history.Where(message => message.Author == MessageAuthor.Contact || message.Status != MessageStatus.Failed)];
 
     /// <summary>
     /// Quem recusou e voltou a escrever começa outra conversa. O pedido para parar ficou sem resposta de propósito,
@@ -166,7 +176,9 @@ public class AnswerService(
 
         var now = clock.GetUtcNow();
         var latest = await conversations.ListRecentAsync(job.ConversationId, count: 1, cancellationToken);
-        var refusal = SendingPolicy.CheckReply(MessageAuthor.Ai, target.Contact, target.Conversation, now);
+        var refusal = latest.Count == 0
+            ? null
+            : SendingPolicy.CheckReply(MessageAuthor.Ai, target.Contact, target.Conversation, latest[^1].CreatedAt, now);
 
         if (!IsWaitingFor(job, latest) || refusal is SendingRefusal.AiNotInControl or SendingRefusal.ConsentRevoked)
         {
@@ -201,7 +213,7 @@ public class AnswerService(
             });
         }
 
-        if (answer.CallsBroker || refusal is not null)
+        if (answer.CallsBroker || (refusal is not null && answer.Outcome != AiRunOutcome.ConsentRevoked))
         {
             CallBroker(target.Conversation);
         }
@@ -222,12 +234,35 @@ public class AnswerService(
     {
         var history = await conversations.ListRecentAsync(job.ConversationId, HistoryLimit, cancellationToken);
 
+        if (!history.Any(message => message.IsPendingReply))
+        {
+            return;
+        }
+
+        // O cliente escreveu de novo, talvez para pedir que pare: o trabalho dessa mensagem responde a tudo. Se a
+        // resposta era o aviso de transferência, o corretor já foi chamado.
+        if (history[^1].Author != MessageAuthor.Ai)
+        {
+            await conversations.FailPendingRepliesAsync(job.ConversationId, cancellationToken);
+            return;
+        }
+
+        var receivedAt = history.LastOrDefault(message => message.Author == MessageAuthor.Contact)?.CreatedAt ?? default;
+
         foreach (var reply in history.Where(message => message.IsPendingReply))
         {
             var target = await conversations.FindTargetAsync(job.ConversationId, cancellationToken);
+            var refusal = target is null
+                ? null
+                : SendingPolicy.CheckPendingReply(target.Contact, target.Conversation, receivedAt, clock.GetUtcNow());
 
-            if (target is null
-                || SendingPolicy.CheckPendingReply(target.Contact, target.Conversation, clock.GetUtcNow()) is not null)
+            if (refusal == SendingRefusal.ConsentRevoked)
+            {
+                await conversations.FailPendingRepliesAsync(job.ConversationId, cancellationToken);
+                return;
+            }
+
+            if (target is null || refusal is not null)
             {
                 await GiveUpAsync(job, cancellationToken);
                 return;
