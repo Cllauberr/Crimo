@@ -23,6 +23,8 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
 
     public DbSet<Message> Messages => Set<Message>();
 
+    public DbSet<Handoff> Handoffs => Set<Handoff>();
+
     public DbSet<AiRun> AiRuns => Set<AiRun>();
 
     public DbSet<Property> Properties => Set<Property>();

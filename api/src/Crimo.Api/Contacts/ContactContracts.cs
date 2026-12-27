@@ -68,15 +68,23 @@ public record ContactResponse(
 
 public record ContactPageResponse(IReadOnlyList<ContactResponse> Items, Guid? NextCursor);
 
-public record ConversationResponse(
-    ConversationControl Control, DateTimeOffset? WindowClosesAt, object? OpenHandoff)
+public record HandoffResponse(Guid Id, HandoffReason Reason, string Summary, DateTimeOffset OpenedAt)
 {
-    /// <summary>Quem ainda não escreveu não tem conversa; a primeira começa com a IA.</summary>
-    public static ConversationResponse From(Conversation? conversation) =>
-        new(conversation?.Control ?? ConversationControl.Ai, conversation?.WindowClosesAt, null);
+    public static HandoffResponse From(Handoff handoff) =>
+        new(handoff.Id, handoff.Reason, handoff.Summary, handoff.OpenedAt);
 }
 
-/// <summary>Ficha do cliente. Transferência e fatos ficam vazios até as tarefas que os criam.</summary>
+public record ConversationResponse(
+    ConversationControl Control, DateTimeOffset? WindowClosesAt, HandoffResponse? OpenHandoff)
+{
+    /// <summary>Quem ainda não escreveu não tem conversa; a primeira começa com a IA.</summary>
+    public static ConversationResponse From(Conversation? conversation, Handoff? openHandoff) => new(
+        conversation?.Control ?? ConversationControl.Ai,
+        conversation?.WindowClosesAt,
+        openHandoff is null ? null : HandoffResponse.From(openHandoff));
+}
+
+/// <summary>Ficha do cliente. Os fatos ficam vazios até a T-024.</summary>
 public record ContactDetailResponse(
     ContactResponse Contact,
     ConversationResponse Conversation,
@@ -84,9 +92,9 @@ public record ContactDetailResponse(
     IReadOnlyList<NextActionResponse> NextActions)
 {
     public static ContactDetailResponse From(
-        Contact contact, Conversation? conversation, IReadOnlyList<NextAction> actions) => new(
+        Contact contact, Conversation? conversation, Handoff? openHandoff, IReadOnlyList<NextAction> actions) => new(
         ContactResponse.From(contact),
-        ConversationResponse.From(conversation),
+        ConversationResponse.From(conversation, openHandoff),
         [],
         [.. actions.Select(NextActionResponse.From)]);
 }

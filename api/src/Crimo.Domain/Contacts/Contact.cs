@@ -140,14 +140,7 @@ public class Contact
     {
         var allowed = (name ?? string.Empty).EnumerateRunes().Where(rune =>
             Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.OtherNotAssigned));
-        var text = string.Concat(allowed).Trim();
-
-        if (text.Length > NameMaxLength)
-        {
-            // Não corta um emoji ao meio.
-            var end = char.IsHighSurrogate(text[NameMaxLength - 1]) ? NameMaxLength - 1 : NameMaxLength;
-            text = text[..end].TrimEnd();
-        }
+        var text = TextLimit.Cut(string.Concat(allowed).Trim(), NameMaxLength).TrimEnd();
 
         return text.Length == 0 ? null : text;
     }

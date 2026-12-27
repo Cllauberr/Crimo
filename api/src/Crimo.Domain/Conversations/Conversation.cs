@@ -22,6 +22,21 @@ public class Conversation
 
     public void GiveControlTo(ConversationControl control) => Control = control;
 
+    /// <summary>
+    /// A IA para, e a conversa espera o corretor. Devolve a transferência, ou nada quando ele já foi chamado ou
+    /// já está no comando.
+    /// </summary>
+    public Handoff? CallBroker(HandoffReason reason, string summary, DateTimeOffset now)
+    {
+        if (Control != ConversationControl.Ai)
+        {
+            return null;
+        }
+
+        Control = ConversationControl.WaitingBroker;
+        return new Handoff { ConversationId = Id, Reason = reason, Summary = Shorten(summary), OpenedAt = now };
+    }
+
     /// <summary>Uma mensagem atrasada não encurta a janela.</summary>
     public void RegisterInbound(DateTimeOffset sentAt)
     {
@@ -30,4 +45,8 @@ public class Conversation
             LastInboundAt = sentAt;
         }
     }
+
+    private static string Shorten(string summary) => summary.Length <= Handoff.SummaryMaxLength
+        ? summary
+        : $"{TextLimit.Cut(summary, Handoff.SummaryMaxLength - 1)}…";
 }
