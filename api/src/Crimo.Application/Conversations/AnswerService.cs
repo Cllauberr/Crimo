@@ -62,7 +62,7 @@ public class AnswerService(
         if (answer.Outcome != AiRunOutcome.ConsentRevoked)
         {
             answer = refusal == SendingRefusal.WindowClosed ? Answer.TooLate
-                : Unanswered(history).Any(message => message.Type != MessageType.Text) ? Answer.Media
+                : Unanswered(history).Any(message => message.Type != MessageType.Text) ? WithMedia(answer)
                 : answer;
         }
 
@@ -141,6 +141,11 @@ public class AnswerService(
             CreatedAt = clock.GetUtcNow(),
         });
     }
+
+    /// <summary>Se a IA também chamou o corretor, o motivo dela diz mais que a mídia.</summary>
+    private static Answer WithMedia(Answer answer) => answer is { Outcome: AiRunOutcome.HandedOff, Handoff: { } handoff }
+        ? answer with { Handoff = handoff with { Summary = $"Também enviou áudio, imagem ou outro conteúdo. {handoff.Summary}" } }
+        : Answer.Media;
 
     private static Answer Judge(AssistantReply reply, AssistantRequest request)
     {

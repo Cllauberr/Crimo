@@ -48,5 +48,5 @@ public class Conversation
 
     private static string Shorten(string summary) => summary.Length <= Handoff.SummaryMaxLength
         ? summary
-        : $"{summary[..(Handoff.SummaryMaxLength - 1)]}…";
+        : $"{TextLimit.Cut(summary, Handoff.SummaryMaxLength - 1)}…";
 }

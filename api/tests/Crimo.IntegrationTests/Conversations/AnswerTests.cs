@@ -245,6 +245,37 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Long_summary_is_not_cut_in_the_middle_of_an_emoji()
+    {
+        var job = await ReceiveAsync("faz por 90?");
+        // O limite, menos as reticências, cai no meio do emoji.
+        var text = new string('a', Handoff.SummaryMaxLength - 2);
+        _assistant.Reply = _ => new AssistantReply
+        {
+            Text = "Vou chamar o corretor.",
+            Handoff = new HandoffRequest(HandoffReason.Negotiation, $"{text}😀 fim"),
+        };
+
+        await RunAsync(job);
+
+        Assert.Equal($"{text}…", (await HandoffAsync(job)).Summary);
+    }
+
+    [Fact]
+    public async Task Media_does_not_hide_why_the_AI_called_the_broker()
+    {
+        await ReceiveAsync(null, MessageType.Audio);
+        var job = await ReceiveAsync("quero falar com o corretor, e urgente");
+
+        await RunAsync(job);
+
+        var handoff = await HandoffAsync(job);
+        Assert.Equal(HandoffReason.RequestedHuman, handoff.Reason);
+        Assert.Contains("áudio", handoff.Summary);
+        Assert.Contains("Pediu para falar com o corretor", handoff.Summary);
+    }
+
+    [Fact]
     public async Task Broker_sees_who_waits_in_the_day_and_in_the_contact()
     {
         var job = await ReceiveAsync("se eu der 40 mil de entrada vc faz por 90?");
