@@ -20,6 +20,9 @@ public class Message
     /// <summary>Consulta que escreveu a mensagem, quando ela é da IA.</summary>
     public Guid? AiRunId { get; init; }
 
+    /// <summary>Modelo aprovado usado, quando a mensagem é <see cref="MessageType.Template"/>.</summary>
+    public string? TemplateName { get; init; }
+
     /// <summary>Nas enviadas, avança conforme <see cref="DeliveryProgress"/>.</summary>
     public required MessageStatus Status { get; init; }
 

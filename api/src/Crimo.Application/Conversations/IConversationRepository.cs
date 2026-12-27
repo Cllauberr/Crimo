@@ -48,6 +48,17 @@ public interface IConversationRepository
     Task<ConversationTarget?> LockTargetAsync(Guid conversationId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Como <see cref="LockTargetAsync"/>, a partir de uma ação do cliente. Cria a conversa de quem nunca escreveu.
+    /// </summary>
+    Task<(ConversationTarget Target, NextAction Action)?> LockActionTargetAsync(
+        Guid actionId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<Message?> FindMessageAsync(Guid messageId, CancellationToken cancellationToken);
+
+    /// <summary>Modelos que o sistema enviou depois da última mensagem do cliente.</summary>
+    Task<int> CountUnansweredTemplatesAsync(Guid conversationId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// As últimas mensagens, na ordem em que chegaram aqui. A hora do WhatsApp não serve para saber o que falta
     /// responder: uma mensagem pode chegar atrasada, depois da resposta.
     /// </summary>

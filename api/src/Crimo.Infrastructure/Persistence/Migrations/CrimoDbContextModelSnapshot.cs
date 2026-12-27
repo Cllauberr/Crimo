@@ -515,6 +515,11 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<string>("TemplateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("template_name");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(20)

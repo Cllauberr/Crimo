@@ -7,11 +7,12 @@ public class MessageSender(IConversationRepository conversations, IWhatsAppGatew
 {
     public async Task SendAsync(ConversationTarget target, Message message, CancellationToken cancellationToken)
     {
-        var externalId = await whatsApp.SendTextAsync(
-            target.PhoneNumberId ?? throw new InvalidOperationException("O corretor não tem número do WhatsApp."),
-            new WhatsAppRecipient(target.Contact.WhatsAppUserId, target.Contact.Phone),
-            message.Body!,
-            cancellationToken);
+        var phoneNumberId = target.PhoneNumberId
+            ?? throw new InvalidOperationException("O corretor não tem número do WhatsApp.");
+        var recipient = new WhatsAppRecipient(target.Contact.WhatsAppUserId, target.Contact.Phone);
+        var externalId = message.TemplateName is { } templateName
+            ? await whatsApp.SendTemplateAsync(phoneNumberId, recipient, templateName, cancellationToken)
+            : await whatsApp.SendTextAsync(phoneNumberId, recipient, message.Body!, cancellationToken);
 
         // Já saiu: nem o desligamento do servidor pode impedir que isso fique registrado.
         await conversations.MarkSentAsync(message.Id, externalId, CancellationToken.None);

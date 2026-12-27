@@ -205,6 +205,16 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
 
         public bool Fails { get; set; }
 
+        public List<MessageTemplate> Templates { get; } = [new(MessageTemplate.FollowUp, "Podemos continuar nossa conversa?")];
+
+        public Task<IReadOnlyList<MessageTemplate>> ListApprovedTemplatesAsync(
+            string phoneNumberId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MessageTemplate>>(Templates);
+
+        public Task<string> SendTemplateAsync(
+            string phoneNumberId, WhatsAppRecipient recipient, string templateName, CancellationToken cancellationToken) =>
+            SendTextAsync(phoneNumberId, recipient, $"modelo {templateName}", cancellationToken);
+
         public Task<string> SendTextAsync(
             string phoneNumberId, WhatsAppRecipient recipient, string text, CancellationToken cancellationToken)
         {
