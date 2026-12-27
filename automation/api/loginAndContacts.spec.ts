@@ -74,8 +74,8 @@ test('o mesmo telefone escrito de outro jeito leva ao cadastro que já existe', 
   expect(await response.json()).toMatchObject({ contactId: contact.id })
 })
 
-test('sem o código contra pedido forjado, nada é gravado', async ({ session, request }) => {
-  const response = await request.post('/api/contacts', { data: maria })
+test('sem o código contra pedido forjado, nada é gravado', async ({ session }) => {
+  const response = await session.send('POST', '/api/contacts', maria, '')
 
   expect(response.status()).toBe(400)
   expect(await response.json()).toMatchObject({

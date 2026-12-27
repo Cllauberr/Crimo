@@ -23,8 +23,9 @@ export class Session {
     return new Session(request, csrfToken)
   }
 
-  send(method: Method, path: string, data?: object) {
-    return this.request.fetch(path, { method, data, headers: { 'X-CSRF-Token': this.csrfToken } })
+  /** Sem conferir o resultado, para os testes que esperam uma recusa. */
+  send(method: Method, path: string, data?: object, csrfToken = this.csrfToken) {
+    return this.request.fetch(path, { method, data, headers: { 'X-CSRF-Token': csrfToken } })
   }
 
   /** Para o que precisa dar certo. Devolve a resposta. */
