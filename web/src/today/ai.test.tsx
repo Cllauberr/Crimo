@@ -1,0 +1,46 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test } from 'vitest'
+import { loggedIn, openApp } from '../test-app'
+
+const failure = () => Response.json({ title: 'Erro', status: 500 }, { status: 500 })
+
+test('desliga e liga a IA em Hoje, sem perder o foco do botão', async () => {
+  let isEnabled = true
+  const { requests } = openApp('/hoje', {
+    'GET /api/auth/me': loggedIn,
+    'GET /api/settings/ai': () => Response.json({ isEnabled }),
+    'PUT /api/settings/ai': async (request) => {
+      isEnabled = ((await request.json()) as { isEnabled: boolean }).isEnabled
+      return Response.json({ isEnabled })
+    },
+  })
+  expect(await screen.findByText('IA ligada.')).toBeVisible()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Desligar IA' }))
+
+  expect(await screen.findByText('IA desligada.')).toBeVisible()
+  expect(await requests.find((request) => request.method === 'PUT')!.json()).toEqual({
+    isEnabled: false,
+  })
+  const turnOn = screen.getByRole('button', { name: 'Ligar IA' })
+  expect(turnOn).toHaveFocus()
+  await userEvent.click(turnOn)
+  expect(await screen.findByText('IA ligada.')).toBeVisible()
+})
+
+test('se não der para desligar, a tela não diz que desligou', async () => {
+  openApp('/hoje', { 'GET /api/auth/me': loggedIn, 'PUT /api/settings/ai': failure })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Desligar IA' }))
+
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.getByText('IA ligada.')).toBeVisible()
+})
+
+test('sem saber se a IA está ligada, avisa sem esconder a lista do dia', async () => {
+  openApp('/hoje', { 'GET /api/auth/me': loggedIn, 'GET /api/settings/ai': failure })
+
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(await screen.findByText('Nada atrasado e nada para hoje.')).toBeVisible()
+})
