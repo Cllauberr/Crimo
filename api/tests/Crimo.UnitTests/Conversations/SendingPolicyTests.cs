@@ -42,6 +42,20 @@ public class SendingPolicyTests
         Assert.Null(SendingPolicy.CheckTemplate(MessageAuthor.Broker, contact, conversation));
     }
 
+    [Theory]
+    [InlineData(ConversationControl.Ai, null)]
+    [InlineData(ConversationControl.WaitingBroker, null)]
+    [InlineData(ConversationControl.Broker, SendingRefusal.AiNotInControl)]
+    public void Pending_reply_goes_until_the_broker_takes_over(ConversationControl control, SendingRefusal? expected)
+    {
+        var conversation = Conversation(Now.AddMinutes(-1), control);
+
+        Assert.Equal(expected, SendingPolicy.CheckPendingReply(Contact(), conversation, Now));
+        Assert.Equal(
+            expected ?? SendingRefusal.WindowClosed,
+            SendingPolicy.CheckPendingReply(Contact(), conversation, Now.AddDays(1)));
+    }
+
     [Fact]
     public void Ai_does_not_answer_the_request_to_stop()
     {

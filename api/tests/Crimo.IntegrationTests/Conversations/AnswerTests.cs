@@ -1,0 +1,398 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Crimo.Application.Assistant;
+using Crimo.Application.Contacts;
+using Crimo.Application.Conversations;
+using Crimo.Application.Jobs;
+using Crimo.Domain.Audit;
+using Crimo.Domain.Contacts;
+using Crimo.Domain.Conversations;
+using Crimo.Domain.Knowledge;
+using Crimo.Infrastructure.Persistence;
+using Crimo.IntegrationTests.Auth;
+using Crimo.IntegrationTests.Jobs;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Crimo.IntegrationTests.Conversations;
+
+/// <summary>Da mensagem recebida até a resposta enviada, com a IA e o WhatsApp simulados.</summary>
+public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
+{
+    private const string AskPrice = "qnto ta a casa do residencial exemplo?";
+
+    private readonly ManualClock _clock = new();
+    private readonly TestAssistant _assistant;
+    private readonly TestGateway _gateway = new();
+    private readonly WebApplicationFactory<Program> _factory;
+    private TestBroker _broker = null!;
+
+    public AnswerTests(CrimoApiFactory factory)
+    {
+        _assistant = new TestAssistant(factory.Services.GetRequiredService<IAssistant>());
+        _factory = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<TimeProvider>(_clock);
+            services.AddSingleton<IAssistant>(_assistant);
+            services.AddSingleton<IWhatsAppGateway>(_gateway);
+        }));
+    }
+
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _broker = await TestBroker.CreateAsync(_factory.Services);
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    [Fact]
+    public async Task New_contact_gets_one_answer_for_what_was_written_in_pieces()
+    {
+        var first = await ReceiveAsync("oi bom dia, vi o anuncio de vcs, to querendo comprar uma casa");
+        var second = await ReceiveAsync("pago aluguel hj e queria sair disso");
+
+        await RunAsync(first);
+        await RunAsync(second);
+        await RunAsync(second);
+
+        var sent = Assert.Single(_gateway.Sent);
+        Assert.Equal((_broker.PhoneNumberId, "+5588999990001"), (sent.PhoneNumberId, sent.Recipient.Phone));
+        Assert.Contains("região", sent.Text);
+        var answer = (await MessagesAsync(first))[^1];
+        Assert.Equal((MessageAuthor.Ai, MessageStatus.Sent, sent.Text, sent.Id), (answer.Author, answer.Status, answer.Body, answer.ExternalId));
+        Assert.Equal(ConversationControl.Ai, await ControlAsync(first));
+    }
+
+    [Fact]
+    public async Task Answer_keeps_the_instructions_and_the_data_it_used()
+    {
+        var property = await AddPropertyAsync();
+        var job = await ReceiveAsync(AskPrice);
+
+        await RunAsync(job);
+
+        Assert.Contains("R$ 100.000,00", Assert.Single(_gateway.Sent).Text);
+        await using var context = TestDatabase.CreateContext();
+        var run = await context.AiRuns.SingleAsync(run => run.ConversationId == job.ConversationId, CancellationToken);
+        Assert.Equal((await MessagesAsync(job))[^1].AiRunId, run.Id);
+        Assert.Equal(("simulado", "1", AiRunOutcome.Answered), (run.Model, run.PromptVersion, run.Outcome));
+        Assert.Equal([property.Id], run.UsedSources);
+    }
+
+    [Fact]
+    public async Task New_attempt_sends_the_same_answer_without_asking_again()
+    {
+        var job = await ReceiveAsync("oi");
+        _gateway.Fails = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(job));
+        Assert.Equal(MessageStatus.Queued, (await MessagesAsync(job))[^1].Status);
+
+        _gateway.Fails = false;
+        await RunAsync(job);
+        await RunAsync(job);
+
+        Assert.Single(_gateway.Sent);
+        Assert.Single(_assistant.Requests);
+        Assert.Equal([MessageStatus.Received, MessageStatus.Sent], (await MessagesAsync(job)).Select(message => message.Status));
+    }
+
+    [Fact]
+    public async Task Pending_answer_does_not_go_after_the_broker_takes_over()
+    {
+        var job = await ReceiveAsync("oi");
+        _gateway.Fails = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(job));
+        await GiveControlAsync(job, ConversationControl.Broker);
+
+        _gateway.Fails = false;
+        await RunAsync(job);
+
+        Assert.Empty(_gateway.Sent);
+        Assert.Equal(MessageStatus.Failed, (await MessagesAsync(job))[^1].Status);
+        Assert.Equal(ConversationControl.Broker, await ControlAsync(job));
+    }
+
+    [Theory]
+    [InlineData("A casa sai por R$ 90.000,00.", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    [InlineData("LONGA", null)]
+    [InlineData("Olá!", "11111111-1111-1111-1111-111111111111")]
+    public async Task Answer_that_fails_the_check_never_reaches_the_contact(string? text, string? source)
+    {
+        await AddPropertyAsync();
+        var job = await ReceiveAsync("quanto fica?");
+        _assistant.Reply = _ => new AssistantReply
+        {
+            Text = text == "LONGA" ? new string('a', 4097) : text,
+            Sources = source is null ? [] : [Guid.Parse(source)],
+        };
+
+        await RunAsync(job);
+
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+        Assert.Equal(AiRunOutcome.Blocked, await OutcomeAsync(job));
+    }
+
+    [Fact]
+    public async Task After_calling_the_broker_the_AI_is_silent()
+    {
+        var first = await ReceiveAsync("isso é robo? quero falar com o corretor");
+        await RunAsync(first);
+        var second = await ReceiveAsync("oi?");
+        await RunAsync(second);
+
+        Assert.Contains("assistente virtual", Assert.Single(_gateway.Sent).Text);
+        Assert.Single(_assistant.Requests);
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(first));
+        Assert.Equal(AiRunOutcome.HandedOff, await OutcomeAsync(first));
+    }
+
+    [Fact]
+    public async Task Message_that_arrives_while_the_AI_writes_is_answered_together()
+    {
+        var first = await ReceiveAsync("oi");
+        AnswerConversationJob? second = null;
+        _assistant.BeforeReply = async () => second ??= await ReceiveAsync("to querendo comprar uma casa");
+
+        await RunAsync(first);
+        Assert.Empty(_gateway.Sent);
+        Assert.Equal(AiRunOutcome.Discarded, await OutcomeAsync(first));
+        await RunAsync(second!);
+
+        Assert.Contains("região", Assert.Single(_gateway.Sent).Text);
+    }
+
+    [Fact]
+    public async Task Broker_who_takes_over_while_the_AI_writes_is_not_interrupted()
+    {
+        var job = await ReceiveAsync("oi");
+        _assistant.BeforeReply = () => GiveControlAsync(job, ConversationControl.Broker);
+
+        await RunAsync(job);
+
+        Assert.Empty(_gateway.Sent);
+        Assert.Single(await MessagesAsync(job));
+        Assert.Equal(ConversationControl.Broker, await ControlAsync(job));
+    }
+
+    [Fact]
+    public async Task Request_to_stop_is_registered_in_silence_until_the_contact_writes_again()
+    {
+        var job = await ReceiveAsync("oi");
+        await RunAsync(job);
+        var contactId = await ScheduleFollowUpAsync(job);
+
+        await RunAsync(await ReceiveAsync("para de me mandar msg por favor"));
+
+        Assert.Single(_gateway.Sent);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var record = await context.ConsentRecords.SingleAsync(record => record.ContactId == contactId, CancellationToken);
+            Assert.Equal((ConsentStatus.Revoked, "Pediu no WhatsApp"), (record.Status, record.Origin));
+            Assert.Equal(ConsentStatus.Revoked, (await context.Contacts.SingleAsync(contact => contact.Id == contactId, CancellationToken)).Consent);
+            var followUp = await context.NextActions.SingleAsync(
+                action => action.ContactId == contactId && action.Type == NextActionType.FollowUp, CancellationToken);
+            Assert.Equal(NextActionStatus.Canceled, followUp.Status);
+            Assert.Equal(AuditActor.Ai, (await context.AuditEntries.SingleAsync(
+                entry => entry.EntityId == contactId && entry.Action == "ConsentRegistered", CancellationToken)).Actor);
+        }
+
+        await RunAsync(await ReceiveAsync("mudei de ideia, to querendo comprar uma casa"));
+        Assert.Equal(2, _gateway.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData(MessageType.Audio)]
+    [InlineData(MessageType.Image)]
+    [InlineData(MessageType.Unsupported)]
+    public async Task Media_goes_to_the_broker_without_the_AI_seeing_it(MessageType type)
+    {
+        await ReceiveAsync(null, type);
+        var job = await ReceiveAsync("viu?");
+
+        await RunAsync(job);
+
+        Assert.Empty(_assistant.Requests);
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+    }
+
+    [Fact]
+    public async Task Old_message_is_not_answered_and_goes_to_the_broker()
+    {
+        var job = await ReceiveAsync("oi");
+        _clock.Advance(TimeSpan.FromHours(24));
+
+        await RunAsync(job);
+
+        Assert.Empty(_gateway.Sent);
+        Assert.Empty(_assistant.Requests);
+        Assert.Single(await MessagesAsync(job));
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task When_the_attempts_end_the_broker_is_called(bool assistantWorks)
+    {
+        var job = await ReceiveAsync("oi");
+        _gateway.Fails = true;
+        _assistant.BeforeReply = () => assistantWorks ? Task.CompletedTask : throw new HttpRequestException();
+        await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(job));
+
+        await UseHandlerAsync(handler => handler.GiveUpAsync(PayloadOf(job), CancellationToken));
+
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+        Assert.DoesNotContain(await MessagesAsync(job), message => message.Status == MessageStatus.Queued);
+    }
+
+    [Fact]
+    public async Task Assistant_receives_only_the_data_of_this_broker()
+    {
+        var own = await AddPropertyAsync();
+        var other = await TestBroker.CreateAsync(_factory.Services);
+        await AddPropertyAsync(other.Id);
+
+        await RunAsync(await ReceiveAsync("oi"));
+
+        Assert.Equal([own.Id], Assert.Single(_assistant.Requests).Properties.Select(property => property.Id));
+    }
+
+    [Fact]
+    public async Task Api_does_not_start_with_simulators_outside_development()
+    {
+        await using var production = new CrimoApiFactory().WithWebHostBuilder(builder => builder
+            .UseEnvironment("Production").UseSetting("Jobs:RunInBackground", "true"));
+
+        var error = Assert.ThrowsAny<Exception>(() => production.CreateClient());
+
+        Assert.Contains("simulados", error.ToString());
+    }
+
+    private async Task<AnswerConversationJob> ReceiveAsync(string? body, MessageType type = MessageType.Text)
+    {
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        PhoneNumber.TryParse("88999990001", out var phone);
+        var externalId = WhatsAppEvents.NewId();
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ConversationService>().ReceiveAsync(
+            new IncomingBatch(
+                _broker.PhoneNumberId,
+                [new IncomingMessage(externalId, new WhatsAppSender(null, phone, "Maria Exemplo"), type, body, _clock.GetUtcNow())]),
+            CancellationToken);
+
+        await using var context = TestDatabase.CreateContext();
+        var message = await context.Messages.SingleAsync(message => message.ExternalId == externalId, CancellationToken);
+        return new AnswerConversationJob(message.ConversationId, message.Id);
+    }
+
+    private Task RunAsync(AnswerConversationJob job)
+    {
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        return UseHandlerAsync(handler => handler.HandleAsync(PayloadOf(job), CancellationToken));
+    }
+
+    private async Task UseHandlerAsync(Func<IJobHandler, Task> use)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await use(scope.ServiceProvider.GetServices<IJobHandler>().Single(handler => handler.Type == AnswerConversationJob.Type));
+    }
+
+    private static JsonElement PayloadOf(AnswerConversationJob job) =>
+        JsonSerializer.SerializeToElement(job, JsonSerializerOptions.Web);
+
+    private async Task<Property> AddPropertyAsync(Guid? brokerId = null)
+    {
+        var property = Property.Create(
+            brokerId ?? _broker.Id,
+            new PropertyDetails("Residencial Exemplo", "Casa", "Bairro Exemplo", 100_000m, true, "2 quartos."),
+            _clock.GetUtcNow());
+        await using var context = TestDatabase.CreateContext();
+        context.Add(property);
+        await context.SaveChangesAsync(CancellationToken);
+        return property;
+    }
+
+    private async Task<Guid> ScheduleFollowUpAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var conversation = await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<NextActionService>().CreateAsync(
+            _broker.Id, conversation.ContactId, NextActionType.FollowUp, _clock.GetUtcNow().AddDays(7), null, CancellationToken);
+        return conversation.ContactId;
+    }
+
+    private static async Task GiveControlAsync(AnswerConversationJob job, ConversationControl control)
+    {
+        await using var context = TestDatabase.CreateContext();
+        (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).GiveControlTo(control);
+        await context.SaveChangesAsync(CancellationToken);
+    }
+
+    private static async Task<ConversationControl> ControlAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).Control;
+    }
+
+    private static async Task<AiRunOutcome> OutcomeAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return (await context.AiRuns.SingleAsync(run => run.ConversationId == job.ConversationId, CancellationToken)).Outcome;
+    }
+
+    private static async Task<List<Message>> MessagesAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.Messages.Where(message => message.ConversationId == job.ConversationId)
+            .OrderBy(message => message.CreatedAt).ToListAsync(CancellationToken);
+    }
+
+    /// <summary>Responde como o simulador, a não ser que o teste diga outra coisa.</summary>
+    private sealed class TestAssistant(IAssistant simulator) : IAssistant
+    {
+        public ConcurrentQueue<AssistantRequest> Requests { get; } = [];
+
+        public Func<Task> BeforeReply { get; set; } = () => Task.CompletedTask;
+
+        public Func<AssistantRequest, AssistantReply>? Reply { get; set; }
+
+        public string Model => simulator.Model;
+
+        public string PromptVersion => simulator.PromptVersion;
+
+        public async Task<AssistantReply> ReplyAsync(AssistantRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Enqueue(request);
+            await BeforeReply();
+            return Reply?.Invoke(request) ?? await simulator.ReplyAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class TestGateway : IWhatsAppGateway
+    {
+        public ConcurrentQueue<(string Id, string PhoneNumberId, WhatsAppRecipient Recipient, string Text)> Sent { get; } = [];
+
+        public bool Fails { get; set; }
+
+        public Task<string> SendTextAsync(
+            string phoneNumberId, WhatsAppRecipient recipient, string text, CancellationToken cancellationToken)
+        {
+            if (Fails)
+            {
+                throw new HttpRequestException();
+            }
+
+            var id = WhatsAppEvents.NewId();
+            Sent.Enqueue((id, phoneNumberId, recipient, text));
+            return Task.FromResult(id);
+        }
+    }
+}
