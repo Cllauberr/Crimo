@@ -29,6 +29,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ContactService>();
+builder.Services.AddScoped<ContactImportService>();
 builder.Services.AddScoped<FactService>();
 builder.Services.AddScoped<NextActionService>();
 builder.Services.AddScoped<ConversationService>();

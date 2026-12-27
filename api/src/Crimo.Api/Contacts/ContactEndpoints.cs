@@ -11,6 +11,8 @@ namespace Crimo.Api.Contacts;
 
 public static class ContactEndpoints
 {
+    public const string InvalidPhoneMessage = "Informe o telefone com DDD.";
+
     private const string Route = "/api/contacts";
 
     public static void MapContactEndpoints(this IEndpointRouteBuilder routes)
@@ -19,6 +21,7 @@ public static class ContactEndpoints
 
         group.MapGet("/", ListAsync);
         group.MapPost("/", CreateAsync);
+        group.MapPost("/import", ImportAsync);
         group.MapGet("/{contactId:guid}", GetAsync);
         group.MapPatch("/{contactId:guid}", UpdateAsync);
         group.MapPut("/{contactId:guid}/stage", ChangeStageAsync);
@@ -53,6 +56,33 @@ public static class ContactEndpoints
             user.GetBrokerId(), request.Name!, phone, request.Source, cancellationToken);
 
         return ToResponse(result, contact => TypedResults.Created($"{Route}/{contact.Id}", contact));
+    }
+
+    private static async Task<Ok<ImportResultResponse>> ImportAsync(
+        ContactImportRequest request,
+        ClaimsPrincipal user,
+        ContactImportService service,
+        CancellationToken cancellationToken)
+    {
+        var valid = new List<ImportedContact>();
+        var invalid = new List<string>();
+
+        foreach (var (index, sent) in request.Contacts!.Index())
+        {
+            var line = sent ?? new ContactImportLine(Name: null, Phone: null, Source: null);
+
+            if (line.FindError(out var phone) is { } error)
+            {
+                invalid.Add($"Linha {index + 1}: {error}");
+            }
+            else
+            {
+                valid.Add(new ImportedContact(line.Name!, phone!, line.Source));
+            }
+        }
+
+        var created = await service.ImportAsync(user.GetBrokerId(), valid, cancellationToken);
+        return TypedResults.Ok(new ImportResultResponse(created, valid.Count - created, invalid));
     }
 
     private static async Task<Results<Ok<ContactDetailResponse>, NotFound>> GetAsync(
@@ -163,7 +193,7 @@ public static class ContactEndpoints
         _ => throw new UnreachableException(),
     };
 
-    private static ValidationProblem InvalidPhone() => InvalidField("phone", "Informe o telefone com DDD.");
+    private static ValidationProblem InvalidPhone() => InvalidField("phone", InvalidPhoneMessage);
 
     private static ValidationProblem InvalidField(string field, string message) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });

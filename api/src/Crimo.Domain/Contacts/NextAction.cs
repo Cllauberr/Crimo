@@ -7,6 +7,10 @@ public class NextAction
 {
     public const int NoteMaxLength = 500;
     public const string DefaultNote = "Acompanhar";
+    public const string ImportedNote = "Cliente antigo: ver se vale retomar";
+
+    /// <summary>Uma lista grande não pode encher a lista do dia seguinte. Hipótese.</summary>
+    public const int ImportedPerDay = 10;
 
     /// <summary>Limite contra erro de digitação no ano.</summary>
     private const int MaxYearsAhead = 5;
@@ -45,6 +49,15 @@ public class NextAction
     /// <summary>Garante RN-002 sem pedir digitação.</summary>
     public static NextAction CreateDefault(Guid contactId, DateTimeOffset now) =>
         Create(contactId, NextActionType.BrokerTask, BrokerCalendar.TomorrowMorning(now), DefaultNote, AuditActor.System, now);
+
+    /// <summary>Garante RN-002 para uma lista importada, espalhando as tarefas pelos dias seguintes.</summary>
+    /// <param name="position">Posição do cliente na lista, a partir de zero.</param>
+    public static NextAction CreateImported(Guid contactId, int position, DateTimeOffset now)
+    {
+        var day = BrokerCalendar.DayOf(now).AddDays(1 + (position / ImportedPerDay));
+        return Create(
+            contactId, NextActionType.BrokerTask, BrokerCalendar.MorningOf(day), ImportedNote, AuditActor.System, now);
+    }
 
     /// <summary>Hoje ainda vale, mesmo que a hora já tenha passado.</summary>
     public static bool IsValidDueDate(DateTimeOffset dueAt, DateTimeOffset now)
