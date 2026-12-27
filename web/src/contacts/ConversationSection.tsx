@@ -36,7 +36,8 @@ export function ConversationSection({ contactId, conversation }: ConversationSec
   const list = useMessages(contactId)
   const title = useRef<HTMLHeadingElement>(null)
   const { hash, key: visit } = useLocation()
-  const shownVisit = useRef<string>(undefined)
+  const search = useRef<{ visit: string; errorUpdateCount: number }>(undefined)
+  const endedVisit = useRef<string>(undefined)
   const { windowClosesAt } = conversation
   const box = useRef<HTMLDivElement>(null)
   // A API manda da mais nova para a mais antiga; a leitura é na ordem da conversa.
@@ -49,19 +50,29 @@ export function ConversationSection({ contactId, conversation }: ConversationSec
     title.current?.focus({ preventScroll: true })
   }, [hash])
 
-  const { data, isFetching, fetchNextPage } = list
-  const canFetchOlder = list.hasNextPage && !list.isFetchNextPageError
+  const { data, hasNextPage, isFetching, errorUpdateCount, fetchNextPage } = list
   // "Ver mensagem", nos fatos: busca as anteriores até achar a mensagem.
   useEffect(() => {
-    if (!hash.startsWith('#mensagem-') || shownVisit.current === visit || !data) return
+    if (!hash.startsWith('#mensagem-') || endedVisit.current === visit || !data) return
     const message = document.getElementById(hash.slice(1))
     if (message) {
       // A lista se atualiza sozinha; sem isto, cada atualização voltaria para esta mensagem.
-      shownVisit.current = visit
+      endedVisit.current = visit
+      // Enquanto a busca corria, o corretor pode ter começado a escrever.
+      if (document.activeElement?.matches('input, textarea, select')) return
       message.scrollIntoView({ block: 'center' })
       message.focus({ preventScroll: true })
-    } else if (canFetchOlder && !isFetching) void fetchNextPage()
-  }, [hash, visit, data, canFetchOlder, isFetching, fetchNextPage])
+    } else if (hasNextPage && !isFetching) {
+      // Conta as falhas em vez de olhar o erro, que a atualização automática apaga.
+      if (search.current?.visit === visit && search.current.errorUpdateCount < errorUpdateCount) {
+        // Falhou: só outro toque tenta de novo. A tela não pode se mexer sozinha depois.
+        endedVisit.current = visit
+        return
+      }
+      search.current = { visit, errorUpdateCount }
+      void fetchNextPage()
+    }
+  }, [hash, visit, data, hasNextPage, isFetching, errorUpdateCount, fetchNextPage])
 
   async function showOlder() {
     await list.fetchNextPage()

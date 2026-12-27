@@ -181,17 +181,55 @@ test('ver a mensagem busca as anteriores até achar a de origem', async () => {
   await waitFor(() => expect(text.closest('li')).toHaveFocus())
 })
 
-test('se as mensagens anteriores não chegam, a busca para e avisa', async () => {
-  const { requests } = await openContact([income], {
+test('se a busca falha, a tela não se mexe sozinha depois, e outro toque tenta de novo', async () => {
+  let fails = true
+  const { requests, queryClient } = await openContact([income], {
+    [`GET ${route}/messages`]: (request) => {
+      if (!new URL(request.url).searchParams.has('cursor'))
+        return Response.json({ items: [{ ...old, id: 'm3', body: 'blz' }], nextCursor: 'm3' })
+      return fails
+        ? Response.json({ title: 'Erro', status: 500 }, { status: 500 })
+        : Response.json({ items: [old], nextCursor: null })
+    },
+  })
+  const older = () => requests.filter((request) => request.url.includes('cursor='))
+  const link = screen.getByRole('link', { name: /Ver mensagem/ })
+  await userEvent.click(link)
+  expect(await screen.findByRole('alert')).toBeVisible()
+
+  // Outro toque com o erro ainda na tela tenta de novo.
+  await userEvent.click(link)
+  await waitFor(() => expect(older()).toHaveLength(2))
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+  // A atualização automática dá certo e apaga o erro.
+  fails = false
+  await queryClient.refetchQueries({ queryKey: ['contacts', 'messages'] })
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(older()).toHaveLength(2)
+  expect(link).toHaveFocus()
+
+  await userEvent.click(link)
+  const text = await screen.findByText('tiro uns 3 mil')
+  await waitFor(() => expect(text.closest('li')).toHaveFocus())
+})
+
+test('quem começou a escrever durante a busca não perde o campo', async () => {
+  let answer = (response: Response): void => void response
+  await openContact([income, region], {
     [`GET ${route}/messages`]: (request) =>
       new URL(request.url).searchParams.has('cursor')
-        ? Response.json({ title: 'Erro', status: 500 }, { status: 500 })
-        : Response.json({ items: [{ ...old, id: 'm3' }], nextCursor: 'm3' }),
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : Response.json({ items: [{ ...old, id: 'm3', body: 'blz' }], nextCursor: 'm3' }),
   })
-  await userEvent.click(screen.getByRole('link', { name: /Ver mensagem/ }))
-  expect(await screen.findByRole('alert')).toBeVisible()
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  expect(requests.filter((request) => request.url.includes('cursor='))).toHaveLength(1)
+  await userEvent.click(screen.getByRole('link', { name: 'Ver mensagem: Renda: R$ 3.000' }))
+  await userEvent.click(button('Corrigir: Região: Crateús'))
+
+  answer(Response.json({ items: [old], nextCursor: null }))
+
+  expect(await screen.findByText('tiro uns 3 mil')).toBeVisible()
+  expect(screen.getByLabelText('Valor certo')).toHaveFocus()
 })
 
 test('os fatos passam na verificação automática de acessibilidade', async () => {
