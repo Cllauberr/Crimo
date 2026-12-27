@@ -85,6 +85,8 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
 
     public async Task<ConversationTarget?> LockTargetAsync(Guid conversationId, CancellationToken cancellationToken)
     {
+        // O que foi lido antes da trava pode ter mudado, e o EF devolveria a cópia antiga.
+        context.ChangeTracker.Clear();
         await context.Database.BeginTransactionAsync(cancellationToken);
 
         // Na mesma ordem do recebimento, primeiro o corretor e depois o cliente, para um não travar o outro.
