@@ -27,8 +27,8 @@ public static partial class RegisteredAmounts
             known.Add(new Amount(property.Price, IsPercentage: false));
             known.UnionWith(FindIn(WithoutPlainNumbers(property.Notes ?? string.Empty)));
 
-            // "Loteamento 2000" e "Cohab 2" não são valores.
-            foreach (var label in new[] { property.Name, property.Neighborhood, property.Type })
+            // "Loteamento 2000" e "Cohab 2" não são valores. Os outros nomes ficam: sem "casa", "1 casa" viraria um 1 solto.
+            foreach (var label in new[] { property.Name, property.Neighborhood, property.Type }.Where(HasNumber))
             {
                 text = Regex.Replace(text, $@"(?<!\w){Regex.Escape(label)}(?!\w)", " ", RegexOptions.IgnoreCase);
             }
@@ -45,6 +45,8 @@ public static partial class RegisteredAmounts
         // Valor por extenso, como "noventa mil", não dá para conferir.
         return FindIn(text).All(known.Contains) && !SpelledAmount().IsMatch(Number().Replace(text, " "));
     }
+
+    private static bool HasNumber(string label) => label.Any(char.IsAsciiDigit) || SpelledAmount().IsMatch(label);
 
     private static string WithoutPlainNumbers(string text) => PlainNumber().Replace(text, " ");
 
