@@ -25,6 +25,8 @@ export function apiEnvironment() {
     WhatsApp__AppSecret: 'segredo ficticio da automacao',
     // Todos os testes entram do mesmo endereço; o limite real tem teste próprio na API.
     Auth__LoginAttemptsPerMinute: '1000',
+    // Abre a rota que adianta o relógio. Só existe em desenvolvimento.
+    Simulation__AllowClockChange: 'true',
   }
   return environment
 }
