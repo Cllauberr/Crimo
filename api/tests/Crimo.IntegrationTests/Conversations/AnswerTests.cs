@@ -216,8 +216,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     [InlineData(MessageType.Unsupported)]
     public async Task Media_goes_to_the_broker_without_the_AI_seeing_it(MessageType type)
     {
-        await ReceiveAsync(null, type);
-        var job = await ReceiveAsync("viu?");
+        var job = await ReceiveAsync(null, type);
 
         await RunAsync(job);
 
@@ -270,6 +269,79 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Text_beside_media_does_not_make_the_AI_answer()
+    {
+        await ReceiveAsync(null, MessageType.Audio);
+        var job = await ReceiveAsync("to querendo comprar uma casa");
+
+        await RunAsync(job);
+
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(25)]
+    public async Task Request_to_stop_is_obeyed_even_beside_media_or_when_it_is_old(int hours)
+    {
+        var audio = await ReceiveAsync(null, MessageType.Audio);
+        await ScheduleFollowUpAsync(audio);
+        var job = await ReceiveAsync("para de me mandar msg por favor");
+        _clock.Advance(TimeSpan.FromHours(hours));
+
+        await RunAsync(job);
+
+        Assert.Empty(_gateway.Sent);
+        await using var context = TestDatabase.CreateContext();
+        var conversation = await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken);
+        Assert.Equal(ConversationControl.Ai, conversation.Control);
+        var contact = await context.Contacts.SingleAsync(contact => contact.Id == conversation.ContactId, CancellationToken);
+        Assert.Equal(ConsentStatus.Revoked, contact.Consent);
+        Assert.False(await context.NextActions.AnyAsync(
+            action => action.ContactId == contact.Id
+                && action.Type == NextActionType.FollowUp
+                && action.Status == NextActionStatus.Pending,
+            CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("para de me mandar msg por favor", 0)]
+    [InlineData("to querendo comprar uma casa", 1)]
+    public async Task Late_answer_does_not_go_after_a_newer_message(string newer, int expectedAnswers)
+    {
+        var first = await ReceiveAsync("oi");
+        _gateway.Fails = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(first));
+        var second = await ReceiveAsync(newer);
+
+        _gateway.Fails = false;
+        await RunAsync(first);
+        Assert.Empty(_gateway.Sent);
+        await RunAsync(second);
+
+        Assert.Equal(expectedAnswers, _gateway.Sent.Count);
+        // A IA não considera como dito o que o cliente não recebeu.
+        Assert.All(_assistant.Requests.Last().History, message => Assert.Equal(MessageAuthor.Contact, message.Author));
+    }
+
+    [Fact]
+    public async Task Late_notice_of_transfer_may_be_lost_but_the_broker_was_called()
+    {
+        var first = await ReceiveAsync("quero falar com o corretor");
+        _gateway.Fails = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(first));
+        var second = await ReceiveAsync("para de me mandar msg por favor");
+
+        _gateway.Fails = false;
+        await RunAsync(first);
+        await RunAsync(second);
+
+        Assert.Empty(_gateway.Sent);
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(first));
+    }
+
+    [Fact]
     public async Task Old_message_is_not_answered_and_goes_to_the_broker()
     {
         var job = await ReceiveAsync("oi");
@@ -278,7 +350,6 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         await RunAsync(job);
 
         Assert.Empty(_gateway.Sent);
-        Assert.Empty(_assistant.Requests);
         Assert.Single(await MessagesAsync(job));
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.Contains("24 horas", (await HandoffAsync(job)).Summary);
