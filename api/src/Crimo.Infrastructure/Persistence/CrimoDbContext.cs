@@ -2,6 +2,7 @@ using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
 using Crimo.Domain.Knowledge;
+using Crimo.Domain.Notifications;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Jobs;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -36,6 +37,8 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
     public DbSet<PropertyPriceChange> PropertyPriceChanges => Set<PropertyPriceChange>();
 
     public DbSet<Faq> Faqs => Set<Faq>();
+
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 

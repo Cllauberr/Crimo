@@ -1,6 +1,8 @@
 using Crimo.Application.Assistant;
 using Crimo.Application.Contacts;
+using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
+using Crimo.Application.Notifications;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
@@ -20,6 +22,7 @@ public class AnswerService(
     FactService facts,
     IAssistant assistant,
     MessageSender sender,
+    IJobQueue jobs,
     TimeProvider clock)
 {
     public const string HandoffNotice = "Vou confirmar isso com o corretor, e ele responde por aqui.";
@@ -362,6 +365,7 @@ public class AnswerService(
         if (conversation.CallBroker(request.Reason, request.Summary, clock.GetUtcNow()) is { } handoff)
         {
             conversations.Add(handoff);
+            NotifyHandoffJob.Schedule(jobs, handoff);
         }
     }
 

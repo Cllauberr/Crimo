@@ -3,11 +3,13 @@ using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
+using Crimo.Application.Notifications;
 using Crimo.Infrastructure.Assistant;
 using Crimo.Infrastructure.Contacts;
 using Crimo.Infrastructure.Conversations;
 using Crimo.Infrastructure.Jobs;
 using Crimo.Infrastructure.Knowledge;
+using Crimo.Infrastructure.Notifications;
 using Crimo.Infrastructure.Persistence;
 using Crimo.Infrastructure.WhatsApp;
 using Microsoft.EntityFrameworkCore;
@@ -35,8 +37,10 @@ public static class DependencyInjection
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IAiSettingsRepository, AiSettingsRepository>();
         services.AddScoped<IKnowledgeRepository, KnowledgeRepository>();
+        services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
 
         services.AddSingleton<IWhatsAppGateway, SimulatedWhatsAppGateway>();
+        services.AddSingleton<IPushGateway, SimulatedPushGateway>();
         services.AddSingleton<IAssistant, SimulatedAssistant>();
         services.AddScoped<IJobQueue, JobQueue>();
         services.AddSingleton<JobRunner>();

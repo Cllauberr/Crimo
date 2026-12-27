@@ -6,10 +6,12 @@ using Crimo.Application.Assistant;
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
+using Crimo.Application.Notifications;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
 using Crimo.Domain.Knowledge;
+using Crimo.Domain.Notifications;
 using Crimo.Infrastructure.Persistence;
 using Crimo.IntegrationTests.Auth;
 using Crimo.IntegrationTests.Jobs;
@@ -28,6 +30,7 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
     protected ManualClock Clock { get; } = new();
     protected TestAssistant Assistant { get; }
     protected TestGateway Gateway { get; } = new();
+    protected TestPush Push { get; } = new();
     protected WebApplicationFactory<Program> Factory { get; }
     protected TestBroker Broker { get; private set; } = null!;
 
@@ -39,6 +42,7 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IAssistant>(Assistant);
             services.AddSingleton<IWhatsAppGateway>(Gateway);
+            services.AddSingleton<IPushGateway>(Push);
         }));
     }
 
@@ -176,6 +180,22 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
             Requests.Enqueue(request);
             await BeforeReply();
             return Reply?.Invoke(request) ?? await simulator.ReplyAsync(request, cancellationToken);
+        }
+    }
+
+    protected sealed class TestPush : IPushGateway
+    {
+        public ConcurrentQueue<(string Endpoint, PushNotification Notification)> Sent { get; } = [];
+
+        /// <summary>O que o serviço do navegador responde para cada endereço.</summary>
+        public Func<string, bool> Answer { get; set; } = _ => true;
+
+        public Task<bool> SendAsync(
+            PushSubscription subscription, PushNotification notification, CancellationToken cancellationToken)
+        {
+            var isAccepted = Answer(subscription.Endpoint);
+            Sent.Enqueue((subscription.Endpoint, notification));
+            return Task.FromResult(isAccepted);
         }
     }
 
