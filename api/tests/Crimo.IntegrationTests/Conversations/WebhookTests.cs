@@ -1,8 +1,12 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Crimo.Application.Conversations;
+using Crimo.Infrastructure.Persistence;
 using Crimo.IntegrationTests.Auth;
 using Xunit;
 
@@ -62,7 +66,20 @@ public class WebhookTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
 
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
-        Assert.Single(await MessagesAsync(client, Assert.Single(await ContactsAsync(client))));
+        var message = Assert.Single(await MessagesAsync(client, Assert.Single(await ContactsAsync(client))));
+
+        // Um trabalho por mensagem, só com identificadores.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<CrimoDbContext>();
+        var messageId = IdOf(message);
+        var conversationId = (await context.Messages.SingleAsync(item => item.Id == messageId, CancellationToken)).ConversationId;
+        var jobs = await context.Jobs
+            .Where(job => job.Type == AnswerConversationJob.Type
+                && EF.Functions.JsonContains(job.Payload, $$"""{"messageId":"{{messageId}}"}"""))
+            .ToListAsync(CancellationToken);
+        Assert.Equal(
+            new AnswerConversationJob(conversationId, messageId),
+            JsonSerializer.Deserialize<AnswerConversationJob>(Assert.Single(jobs).Payload, JsonSerializerOptions.Web));
     }
 
     [Fact]
