@@ -138,14 +138,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
     /// <summary>Quem volta de Venda concluída, Perdido ou recusa pode não ter mais nada pendente.</summary>
     private async Task EnsureNextActionAsync(Contact contact, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (!contact.IsActive)
-        {
-            return;
-        }
-
-        var actions = await contacts.ListActionsAsync(contact.Id, cancellationToken);
-
-        if (actions.All(action => action.Status != NextActionStatus.Pending))
+        if (contact.IsActive && !await contacts.HasPendingActionAsync(contact.Id, cancellationToken))
         {
             contacts.Add(NextAction.CreateDefault(contact.Id, now));
         }

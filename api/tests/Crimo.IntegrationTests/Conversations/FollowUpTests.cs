@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net.Http.Json;
 using Crimo.Application.Assistant;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
@@ -71,21 +73,24 @@ public sealed class FollowUpTests(CrimoApiFactory factory) : ConversationTestBas
     [InlineData("hoje")]
     [InlineData("longe demais")]
     [InlineData("resposta com outra data")]
+    [InlineData("ano que não foi escrito")]
     public async Task Follow_up_that_the_contact_did_not_confirm_goes_to_the_broker(string problem)
     {
         var day = problem switch
         {
             "hoje" => Today,
             "longe demais" => Today.AddYears(6),
+            "ano que não foi escrito" => Today.AddDays(40).AddYears(1),
             _ => Today.AddDays(40),
         };
+        var format = problem == "ano que não foi escrito" ? "dd/MM" : "dd/MM/yyyy";
         var proposed = problem == "não proposta" ? day.AddDays(1) : day;
         var answered = problem == "resposta com outra data" ? day.AddDays(1) : day;
-        Assistant.Reply = _ => new AssistantReply { Text = $"Posso te chamar em {proposed:dd/MM/yyyy}?" };
+        Assistant.Reply = _ => new AssistantReply { Text = $"Posso te chamar em {proposed.ToString(format, CultureInfo.InvariantCulture)}?" };
         await RunAsync(await ReceiveAsync("me chama depois"));
         Assistant.Reply = _ => new AssistantReply
         {
-            Text = $"Combinado! Te chamo em {answered:dd/MM/yyyy}.",
+            Text = $"Combinado! Te chamo em {answered.ToString(format, CultureInfo.InvariantCulture)}.",
             FollowUpOn = day,
             Consent = problem == "sem aceite" ? null : ConsentStatus.Granted,
         };
@@ -97,6 +102,54 @@ public sealed class FollowUpTests(CrimoApiFactory factory) : ConversationTestBas
         Assert.Equal(ConsentStatus.Unknown, (await ContactAsync()).Consent);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.DoesNotContain(Gateway.Sent, sent => sent.Text.Contains("Combinado", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handoff_in_the_same_reply_keeps_the_promise_that_was_sent(bool isSafe)
+    {
+        var day = Today.AddDays(40);
+        Assistant.Reply = _ => new AssistantReply { Text = $"Posso te chamar em {day:dd/MM}?" };
+        await RunAsync(await ReceiveAsync("me chama depois"));
+        Assistant.Reply = _ => new AssistantReply
+        {
+            Text = $"Combinado! Te chamo em {day:dd/MM}. {(isSafe ? "" : "Custa R$ 987.654. ")}Sobre a permuta, vou ver com o corretor.",
+            FollowUpOn = day,
+            Consent = ConsentStatus.Granted,
+            Handoff = new HandoffRequest(HandoffReason.Negotiation, "Perguntou se aceita permuta."),
+        };
+        var job = await ReceiveAsync("ok, e aceita permuta?");
+
+        await RunAsync(job);
+
+        Assert.Equal(isSafe ? 1 : 0, (await FollowUpsAsync()).Count);
+        Assert.Equal(isSafe ? ConsentStatus.Granted : ConsentStatus.Unknown, (await ContactAsync()).Consent);
+        Assert.Equal(isSafe, Gateway.Sent.Last().Text.Contains("Combinado", StringComparison.Ordinal));
+        Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+    }
+
+    [Fact]
+    public async Task Who_had_refused_and_agrees_again_gets_only_the_follow_up()
+    {
+        await RunAsync(await ReceiveAsync("oi"));
+        var contactId = (await ContactAsync()).Id;
+        using var client = await Broker.OpenSessionAsync(Factory.CreateClient());
+        using var refused = await client.PutAsJsonAsync(
+            $"/api/contacts/{contactId}/consent", new { status = "Revoked", origin = "Pediu por telefone" }, CancellationToken);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.NextActions.Where(action => action.ContactId == contactId).ExecuteUpdateAsync(
+                set => set.SetProperty(action => action.Status, NextActionStatus.Done), CancellationToken);
+        }
+
+        await AgreeAsync(Today.AddDays(40));
+
+        await using var final = TestDatabase.CreateContext();
+        var pending = await final.NextActions
+            .Where(action => action.ContactId == contactId && action.Status == NextActionStatus.Pending)
+            .ToListAsync(CancellationToken);
+        Assert.Equal(NextActionType.FollowUp, Assert.Single(pending).Type);
     }
 
     [Fact]

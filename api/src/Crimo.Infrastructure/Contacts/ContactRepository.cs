@@ -50,6 +50,13 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             .ThenBy(action => action.DueAt)
             .ToListAsync(cancellationToken);
 
+    public async Task<bool> HasPendingActionAsync(Guid contactId, CancellationToken cancellationToken)
+    {
+        await context.NextActions.Where(action => action.ContactId == contactId).LoadAsync(cancellationToken);
+        return context.NextActions.Local.Any(action =>
+            action.ContactId == contactId && action.Status == NextActionStatus.Pending);
+    }
+
     public async Task<IReadOnlyList<ContactFact>> ListFactsAsync(Guid contactId, CancellationToken cancellationToken) =>
         await context.ContactFacts
             .Where(fact => fact.ContactId == contactId && fact.Status != FactStatus.Superseded)
