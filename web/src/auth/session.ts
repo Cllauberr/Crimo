@@ -16,6 +16,7 @@ export function useLogin() {
 
   return useMutation({
     mutationFn: login,
+    gcTime: 0, // Não guarda a senha depois de entrar.
     onSuccess: async (session) => {
       // Uma conferência feita antes do login pode responder só agora, dizendo que ninguém entrou.
       await queryClient.cancelQueries({ queryKey: sessionKey })

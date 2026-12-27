@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { loggedIn, loggedOut, openApp, session } from '../test-app'
@@ -183,6 +183,8 @@ test('sair usa o código recebido no login e apaga os dados da memória', async 
   })
   await fillAndSubmit()
   const logout = await screen.findByRole('button', { name: 'Sair' })
+  // Nem a senha digitada fica guardada depois de entrar.
+  await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   queryClient.setQueryData(['clientes'], ['Cliente Exemplo'])
 
   await userEvent.click(logout)
@@ -192,6 +194,7 @@ test('sair usa o código recebido no login e apaga os dados da memória', async 
   expect(requests.at(-1)!.url).toMatch(/logout$/)
   expect(requests.at(-1)!.headers.get('X-CSRF-Token')).toBe('codigo-do-login')
   expect(queryClient.getQueryData(['clientes'])).toBeUndefined()
+  expect(queryClient.getMutationCache().getAll()).toEqual([])
 })
 
 test('sair com a sessão já encerrada volta para a entrada', async () => {

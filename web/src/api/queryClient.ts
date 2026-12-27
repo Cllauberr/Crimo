@@ -30,6 +30,7 @@ export function endSession(queryClient: QueryClient) {
 
 /** Apaga da memória os dados dos clientes. Uma tela ainda aberta pediria tudo de novo. */
 export function forgetData(queryClient: QueryClient) {
+  queryClient.getMutationCache().clear()
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] })
 }
 
