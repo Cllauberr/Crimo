@@ -83,6 +83,16 @@ public class LoginTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory
     }
 
     [Fact]
+    public async Task Email_with_a_control_character_is_refused()
+    {
+        using var client = factory.CreateClient();
+
+        using var response = await PostLoginAsync(client, "a\u0000@exemplo.test", "outra senha 123");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Malformed_request_is_the_callers_error()
     {
         using var client = factory.CreateClient();

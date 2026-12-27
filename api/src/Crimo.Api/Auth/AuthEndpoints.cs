@@ -8,8 +8,13 @@ using Microsoft.AspNetCore.Identity;
 namespace Crimo.Api.Auth;
 
 public record LoginRequest(
-    [property: Required(ErrorMessage = "Informe o e-mail.")] string? Email,
-    [property: Required(ErrorMessage = "Informe a senha.")] string? Password);
+    [property: Required(ErrorMessage = "Informe o e-mail.")]
+    [property: MaxLength(256, ErrorMessage = "E-mail longo demais.")]
+    [property: RegularExpression(@"\P{Cc}*", ErrorMessage = "E-mail inválido.")]
+    string? Email,
+    [property: Required(ErrorMessage = "Informe a senha.")]
+    [property: MaxLength(256, ErrorMessage = "Senha longa demais.")]
+    string? Password);
 
 public record SessionResponse(Guid BrokerId, string Name, string CsrfToken);
 
@@ -36,15 +41,20 @@ public static class AuthEndpoints
 
         if (broker is null)
         {
-            // Gasta o mesmo tempo de uma senha errada, para não revelar quais e-mails existem.
-            passwordHasher.HashPassword(new Broker { Name = string.Empty }, request.Password!);
+            SpendPasswordCheckTime(passwordHasher, request.Password!);
             return InvalidCredentials();
         }
 
+        var wasLockedOut = await users.IsLockedOutAsync(broker);
         var result = await signIn.CheckPasswordSignInAsync(broker, request.Password!, lockoutOnFailure: true);
 
         if (!result.Succeeded)
         {
+            if (result.IsLockedOut && wasLockedOut)
+            {
+                SpendPasswordCheckTime(passwordHasher, request.Password!);
+            }
+
             return InvalidCredentials();
         }
 
@@ -74,6 +84,13 @@ public static class AuthEndpoints
 
     private static SessionResponse CreateSession(Broker broker, HttpContext context, IAntiforgery antiforgery) =>
         new(broker.Id, broker.Name, antiforgery.GetAndStoreTokens(context).RequestToken!);
+
+    /// <summary>
+    /// Sem isto, a resposta sairia mais rápida quando o e-mail não existe ou está bloqueado,
+    /// e o tempo revelaria quais e-mails têm cadastro.
+    /// </summary>
+    private static void SpendPasswordCheckTime(IPasswordHasher<Broker> passwordHasher, string password) =>
+        passwordHasher.HashPassword(new Broker { Name = string.Empty }, password);
 
     private static ProblemHttpResult InvalidCredentials() => TypedResults.Problem(
         title: "E-mail ou senha incorretos.",
