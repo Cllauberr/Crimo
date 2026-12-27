@@ -25,7 +25,12 @@ export function NewContactPage() {
   return (
     <main className="flex flex-col gap-6 p-4">
       <h1 className="text-2xl font-bold">Novo cliente</h1>
-      <ContactForm error={save.error} isSaving={save.isPending} onSave={handleSave} />
+      <ContactForm
+        cancelTo="/clientes"
+        error={save.error}
+        isSaving={save.isPending}
+        onSave={handleSave}
+      />
     </main>
   )
 }

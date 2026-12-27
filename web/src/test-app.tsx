@@ -46,11 +46,11 @@ function BrowserBar() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   return (
-    <>
+    <div data-browser-bar>
       <div data-testid="address">{pathname + search}</div>
       <button type="button" onClick={() => navigate(-1)}>
         Voltar do navegador
       </button>
-    </>
+    </div>
   )
 }

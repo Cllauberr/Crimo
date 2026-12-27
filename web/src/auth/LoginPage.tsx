@@ -64,7 +64,7 @@ export function LoginPage() {
           }
         />
 
-        {login.error && <ErrorMessage error={login.error} />}
+        {login.error && <ErrorMessage error={login.error} takesFocus />}
 
         <button type="submit" disabled={login.isPending} className={primaryButton}>
           {login.isPending ? 'Entrando…' : 'Entrar'}

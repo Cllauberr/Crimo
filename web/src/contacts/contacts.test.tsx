@@ -83,6 +83,16 @@ test('tocar em Clientes na barra limpa a busca', async () => {
   expect(screen.getByTestId('address')).toHaveTextContent(/^\/clientes$/)
 })
 
+test('espaço digitado no fim da busca não some do campo', async () => {
+  openApp('/clientes', { ...session, 'GET /api/contacts': () => page([maria]) })
+  const search = await screen.findByRole('searchbox')
+
+  await userEvent.type(search, 'maria ')
+  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('?busca=maria'))
+
+  expect(search).toHaveValue('maria ')
+})
+
 test('voltar no navegador recupera a busca e a mantém', async () => {
   openApp('/clientes', { ...session, 'GET /api/contacts': () => page([maria]) })
   const search = await screen.findByRole('searchbox')
@@ -161,14 +171,13 @@ test('telefone já cadastrado abre o cadastro atual', async () => {
   await userEvent.type(screen.getByLabelText('Telefone'), '88 99999-0001')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-  expect(await screen.findByRole('heading', { name: 'Editar cliente' })).toBeInTheDocument()
-  expect(await screen.findByLabelText('Nome')).toHaveValue('Maria Exemplo')
+  expect(await screen.findByRole('heading', { name: 'Maria Exemplo' })).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent('já estava cadastrado')
 })
 
 test('editar envia só o que mudou, e reabrir mostra o cadastro novo', async () => {
   let saved = maria
-  const { requests } = openApp(`/clientes/${maria.id}`, {
+  const { requests } = openApp(`/clientes/${maria.id}/editar`, {
     ...session,
     [`GET /api/contacts/${maria.id}`]: () => detail(saved),
     [`PATCH /api/contacts/${maria.id}`]: () => {
@@ -183,7 +192,8 @@ test('editar envia só o que mudou, e reabrir mostra o cadastro novo', async () 
   await userEvent.clear(name)
   await userEvent.type(name, 'Maria Silva Exemplo')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await userEvent.click(await screen.findByRole('link', { name: /Maria Silva Exemplo/ }))
+  expect(await screen.findByRole('heading', { name: 'Maria Silva Exemplo' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Editar' }))
 
   expect(await screen.findByLabelText('Nome')).toHaveValue('Maria Silva Exemplo')
   const patch = requests.find((request) => request.method === 'PATCH')!
@@ -191,7 +201,7 @@ test('editar envia só o que mudou, e reabrir mostra o cadastro novo', async () 
 })
 
 test('editar para o telefone de outro cliente oferece abrir o outro', async () => {
-  openApp(`/clientes/${joao.id}`, {
+  openApp(`/clientes/${joao.id}/editar`, {
     ...session,
     [`GET /api/contacts/${joao.id}`]: () => detail(joao),
     [`PATCH /api/contacts/${joao.id}`]: phoneInUse,
@@ -205,7 +215,7 @@ test('editar para o telefone de outro cliente oferece abrir o outro', async () =
   const alert = await screen.findByRole('alert')
   await userEvent.click(within(alert).getByRole('link', { name: 'Abrir esse cadastro' }))
 
-  await waitFor(() => expect(screen.getByLabelText('Nome')).toHaveValue('Maria Exemplo'))
+  expect(await screen.findByRole('heading', { name: 'Maria Exemplo' })).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -267,7 +277,7 @@ test('sessão encerrada ao salvar volta para a entrada', async () => {
 })
 
 test('editar só a origem não reenvia nome nem telefone', async () => {
-  const { requests } = openApp(`/clientes/${maria.id}`, {
+  const { requests } = openApp(`/clientes/${maria.id}/editar`, {
     ...session,
     [`GET /api/contacts/${maria.id}`]: () => detail(maria),
     [`PATCH /api/contacts/${maria.id}`]: () => Response.json(maria),
@@ -279,7 +289,7 @@ test('editar só a origem não reenvia nome nem telefone', async () => {
   await userEvent.type(source, 'Instagram')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-  await screen.findByRole('link', { name: /Maria Exemplo/ })
+  await screen.findByRole('heading', { name: 'Maria Exemplo' })
   const patch = requests.find((request) => request.method === 'PATCH')!
   expect(await patch.json()).toEqual({ source: 'Instagram' })
 })
