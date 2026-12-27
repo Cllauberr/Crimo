@@ -32,8 +32,13 @@ public class Contact
 
     public Stage Stage { get; private set; } = Stage.New;
 
-    /// <summary>Cliente ativo sempre tem uma próxima ação (RN-002).</summary>
-    public bool IsActive => Stage is not (Stage.Won or Stage.Lost);
+    /// <summary>O registro mais recente. O histórico fica em <see cref="ConsentRecord"/>.</summary>
+    public ConsentStatus Consent { get; private set; } = ConsentStatus.Unknown;
+
+    public DateTimeOffset? ConsentRecordedAt { get; private set; }
+
+    /// <summary>Cliente ativo sempre tem uma próxima ação (RN-002). Quem recusou mensagens fica de fora.</summary>
+    public bool IsActive => Stage is not (Stage.Won or Stage.Lost) && Consent != ConsentStatus.Revoked;
 
     /// <summary>Preenchido só enquanto o cliente está em <see cref="Stage.Lost"/>.</summary>
     public string? LostReason { get; private set; }
@@ -115,6 +120,19 @@ public class Contact
         };
         Stage = stage;
         return change;
+    }
+
+    /// <summary>Repetir a mesma resposta também gera registro: a data e a origem podem ser outras.</summary>
+    public ConsentRecord RegisterConsent(ConsentStatus status, string origin, DateTimeOffset now)
+    {
+        if (status == ConsentStatus.Unknown)
+        {
+            throw new ArgumentException("Registre um aceite ou uma recusa.", nameof(status));
+        }
+
+        Consent = status;
+        ConsentRecordedAt = now;
+        return new ConsentRecord { ContactId = Id, Status = status, Origin = origin.Trim(), RecordedAt = now };
     }
 
     /// <summary>A pessoa escreve o que quiser no perfil: some o que o cadastro manual também recusa.</summary>

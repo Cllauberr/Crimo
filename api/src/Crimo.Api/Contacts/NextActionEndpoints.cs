@@ -59,6 +59,8 @@ public static class NextActionEndpoints
         SaveNextActionResult.AlreadyClosed => Conflict("Esta ação já foi encerrada.", "Crie outra, se precisar."),
         SaveNextActionResult.IsTheOnlyOne => Conflict(
             "Este cliente ficaria sem próxima ação.", "Crie a próxima antes de encerrar esta."),
+        SaveNextActionResult.ConsentRevoked => Conflict(
+            "Este cliente pediu para não receber mensagens.", "Crie uma tarefa para você, em vez de uma retomada."),
         _ => throw new UnreachableException(),
     };
 

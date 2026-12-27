@@ -67,6 +67,41 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_entry", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Contacts.ConsentRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_consent_record");
+
+                    b.HasIndex("ContactId")
+                        .HasDatabaseName("ix_consent_record_contact_id");
+
+                    b.ToTable("consent_record", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Domain.Contacts.Contact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -76,6 +111,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("BrokerId")
                         .HasColumnType("uuid")
                         .HasColumnName("broker_id");
+
+                    b.Property<string>("Consent")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("consent");
+
+                    b.Property<DateTimeOffset?>("ConsentRecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consent_recorded_at");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -671,6 +716,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasName("pk_broker_token");
 
                     b.ToTable("broker_token", (string)null);
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Contacts.ConsentRecord", b =>
+                {
+                    b.HasOne("Crimo.Domain.Contacts.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consent_record_contacts_contact_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Contacts.Contact", b =>

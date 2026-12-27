@@ -1,0 +1,52 @@
+using Crimo.Domain.Contacts;
+
+namespace Crimo.Domain.Conversations;
+
+/// <summary>
+/// Diz se uma mensagem pode sair agora (RN-004, RN-005 e RN-008). Vazio quer dizer que pode.
+/// Confira logo antes do envio: a situação muda enquanto a IA escreve.
+/// </summary>
+public static class SendingPolicy
+{
+    /// <summary>Texto livre, em resposta ao cliente. Não depende de aceite, porque foi ele quem escreveu.</summary>
+    public static SendingRefusal? CheckReply(
+        MessageAuthor author, Contact contact, Conversation conversation, DateTimeOffset now)
+    {
+        if (IsAiOutOfControl(author, conversation))
+        {
+            return SendingRefusal.AiNotInControl;
+        }
+
+        if (!conversation.IsWindowOpen(now))
+        {
+            return SendingRefusal.WindowClosed;
+        }
+
+        // O próprio pedido para parar abre a janela, mas a IA só volta a responder se o cliente escrever depois dele.
+        var hasWrittenSinceRefusal = conversation.LastInboundAt > contact.ConsentRecordedAt;
+
+        return author == MessageAuthor.Ai && contact.Consent == ConsentStatus.Revoked && !hasWrittenSinceRefusal
+            ? SendingRefusal.ConsentRevoked
+            : null;
+    }
+
+    /// <summary>Modelo aprovado, para iniciar ou retomar a conversa. Vale também para o corretor.</summary>
+    /// <param name="conversation">Vazia para quem nunca escreveu.</param>
+    public static SendingRefusal? CheckTemplate(MessageAuthor author, Contact contact, Conversation? conversation)
+    {
+        if (IsAiOutOfControl(author, conversation))
+        {
+            return SendingRefusal.AiNotInControl;
+        }
+
+        return contact.Consent switch
+        {
+            ConsentStatus.Granted => null,
+            ConsentStatus.Revoked => SendingRefusal.ConsentRevoked,
+            _ => SendingRefusal.ConsentMissing,
+        };
+    }
+
+    private static bool IsAiOutOfControl(MessageAuthor author, Conversation? conversation) =>
+        author == MessageAuthor.Ai && conversation is not (null or { Control: ConversationControl.Ai });
+}

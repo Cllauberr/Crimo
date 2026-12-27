@@ -31,6 +31,8 @@ public interface IContactRepository
 
     void Add(StageChange change);
 
+    void Add(ConsentRecord record);
+
     void Add(NextAction action);
 
     void Add(AuditEntry entry);
