@@ -19,6 +19,7 @@ public class AnswerService(
     IKnowledgeRepository knowledge,
     IContactRepository contactRepository,
     ContactService contacts,
+    NextActionService nextActions,
     FactService facts,
     IAssistant assistant,
     MessageSender sender,
@@ -210,13 +211,16 @@ public class AnswerService(
         var isSafe = reply.Text is { Length: <= TextMaxLength } text
             && !string.IsNullOrWhiteSpace(text)
             && RegisteredAmounts.CoverAllIn(text, request.Properties, request.Faqs)
-            && reply.Sources.All(known.Contains);
+            && reply.Sources.All(known.Contains)
+            && (reply.FollowUpOn is not { } day || IsAgreed(day, reply, request));
 
         var answer = (reply.Handoff, isSafe) switch
         {
-            (null, true) => new Answer(reply.Text, Handoff: null, AiRunOutcome.Answered),
+            (null, true) => new Answer(reply.Text, Handoff: null, AiRunOutcome.Answered) { FollowUpOn = reply.FollowUpOn },
             (null, false) => Answer.Blocked,
-            ({ } handoff, _) => new Answer(isSafe ? reply.Text : HandoffNotice, handoff, AiRunOutcome.HandedOff),
+            ({ } handoff, _) => isSafe
+                ? new Answer(reply.Text, handoff, AiRunOutcome.HandedOff) { FollowUpOn = reply.FollowUpOn }
+                : new Answer(HandoffNotice, handoff, AiRunOutcome.HandedOff),
         };
 
         // Fato sem uma mensagem do cliente por trás é invenção (RF-004).
@@ -227,6 +231,19 @@ public class AnswerService(
                 && request.History.Any(message => message.Id == fact.MessageId && message.Author == MessageAuthor.Contact))],
         };
     }
+
+    /// <summary>
+    /// A retomada só vale com data e aceite confirmados pelo cliente (RN-006): a data precisa estar na última
+    /// mensagem que ele recebeu antes de confirmar, e também na resposta que vai sair.
+    /// </summary>
+    private static bool IsAgreed(DateOnly day, AssistantReply reply, AssistantRequest request) =>
+        reply.Consent == ConsentStatus.Granted
+        && day > request.Today
+        && NextAction.IsValidDueDate(BrokerCalendar.MorningOf(day), BrokerCalendar.MorningOf(request.Today))
+        && DateMention.IsIn(reply.Text, day, request.Today)
+        && request.History.LastOrDefault(message => !message.NeedsAnswer) is { } proposal
+        && proposal.Author != MessageAuthor.Contact
+        && DateMention.IsIn(proposal.Body, day, request.Today);
 
     /// <summary>
     /// Confere tudo de novo com a conversa travada, porque a IA demora e a situação pode ter mudado.
@@ -276,6 +293,13 @@ public class AnswerService(
 
         if (sendsText)
         {
+            if (answer.FollowUpOn is { } day)
+            {
+                await nextActions.AgreeFollowUpAsync(target.Contact, day, cancellationToken);
+                await contacts.ApplyConsentAsync(
+                    target.Contact, ConsentStatus.Granted, "Confirmou a retomada no WhatsApp", AuditActor.Ai, cancellationToken);
+            }
+
             target.Contact.RegisterMessage(now);
             conversations.Add(new Message
             {
@@ -372,6 +396,9 @@ public class AnswerService(
     private sealed record Answer(string? Text, HandoffRequest? Handoff, AiRunOutcome Outcome)
     {
         public IReadOnlyList<ExtractedFact> Facts { get; init; } = [];
+
+        /// <summary>Data que o cliente confirmou.</summary>
+        public DateOnly? FollowUpOn { get; init; }
 
         public static readonly Answer Blocked = CallBroker(
             HandoffReason.AiFailure, "A resposta da IA não passou na conferência e não foi enviada. Veja a última mensagem do cliente.");

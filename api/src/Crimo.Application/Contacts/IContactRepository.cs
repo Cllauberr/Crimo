@@ -23,6 +23,9 @@ public interface IContactRepository
     /// <summary>As pendentes primeiro, da mais próxima para a mais distante. Confira antes de quem é o cliente.</summary>
     Task<IReadOnlyList<NextAction>> ListActionsAsync(Guid contactId, CancellationToken cancellationToken);
 
+    /// <summary>Conta também o que foi adicionado ou mudado e ainda não foi gravado.</summary>
+    Task<bool> HasPendingActionAsync(Guid contactId, CancellationToken cancellationToken);
+
     /// <summary>Os fatos atuais, sem os substituídos. Confira antes de quem é o cliente.</summary>
     Task<IReadOnlyList<ContactFact>> ListFactsAsync(Guid contactId, CancellationToken cancellationToken);
 

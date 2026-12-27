@@ -1,3 +1,4 @@
+using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
 
@@ -63,6 +64,39 @@ public class NextActionService(IContactRepository contacts, TimeProvider clock)
         }
 
         return await SaveAsync(brokerId, action, "Updated", cancellationToken);
+    }
+
+    /// <summary>
+    /// Marca a retomada que o cliente combinou com a IA (RF-010). Se já havia uma combinada assim, só a data muda.
+    /// Não grava: entra junto com o que quem chama estiver gravando, com o cliente já travado.
+    /// </summary>
+    public async Task AgreeFollowUpAsync(Contact contact, DateOnly day, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var dueAt = BrokerCalendar.MorningOf(day);
+        var current = (await contacts.ListActionsAsync(contact.Id, cancellationToken)).FirstOrDefault(action =>
+            action is { Type: NextActionType.FollowUp, Status: NextActionStatus.Pending, CreatedBy: AuditActor.Ai });
+        var action = current
+            ?? NextAction.Create(contact.Id, NextActionType.FollowUp, dueAt, note: null, AuditActor.Ai, now);
+
+        if (current is null)
+        {
+            contacts.Add(action);
+        }
+        else if (!current.Update(dueAt, note: null, status: null))
+        {
+            return;
+        }
+
+        contacts.Add(new AuditEntry
+        {
+            BrokerId = contact.BrokerId,
+            Actor = AuditActor.Ai,
+            Action = current is null ? "Created" : "Updated",
+            Entity = nameof(NextAction),
+            EntityId = action.Id,
+            OccurredAt = now,
+        });
     }
 
     private async Task<SaveNextActionResult> SaveAsync(
