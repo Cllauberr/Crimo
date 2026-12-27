@@ -51,9 +51,19 @@ public class Contact
 
     public DateTimeOffset CreatedAt { get; private init; }
 
-    public static Contact Create(Guid brokerId, string? name, PhoneNumber? phone, string? source, DateTimeOffset now)
+    /// <summary>Veio da lista de clientes antigos do corretor (RF-020). A conversa com ele ficou fora do sistema.</summary>
+    public bool IsImported { get; private init; }
+
+    public static Contact Create(
+        Guid brokerId, string? name, PhoneNumber? phone, string? source, DateTimeOffset now, bool isImported = false)
     {
-        var contact = new Contact { BrokerId = brokerId, CreatedAt = now, Phone = phone?.Value };
+        var contact = new Contact
+        {
+            BrokerId = brokerId,
+            CreatedAt = now,
+            Phone = phone?.Value,
+            IsImported = isImported,
+        };
         contact.Rename(name);
         contact.Source = string.IsNullOrWhiteSpace(source) ? DefaultSource : source.Trim();
         return contact;

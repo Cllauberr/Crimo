@@ -24,6 +24,9 @@ public record MessageTemplate(string Name, string Body)
 {
     /// <summary>Continua a conversa com quem aceitou ser chamado.</summary>
     public const string FollowUp = "retomar_conversa";
+
+    /// <summary>Para o cliente antigo que o corretor escolheu retomar (RF-012).</summary>
+    public const string Reactivation = "retomar_cliente_antigo";
 }
 
 /// <summary>Pelo menos um dos dois está preenchido (ADR-0008).</summary>

@@ -28,7 +28,7 @@ public class FollowUpService(
             return;
         }
 
-        if (await templates.FindObstacleAsync(target, cancellationToken) is { } obstacle)
+        if (await templates.FindObstacleAsync(target, MessageTemplate.FollowUp, cancellationToken) is { } obstacle)
         {
             HandToBroker(target.Contact, action, obstacle, now);
         }

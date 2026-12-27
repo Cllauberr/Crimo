@@ -3,12 +3,14 @@ using Crimo.Api.Auth;
 using Crimo.Api.Contacts;
 using Crimo.Api.Conversations;
 using Crimo.Api.Knowledge;
+using Crimo.Api.Reactivation;
 using Crimo.Api.Settings;
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
 using Crimo.Application.Notifications;
+using Crimo.Application.Reactivation;
 using Crimo.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,6 +41,9 @@ builder.Services.AddScoped<MessageSender>();
 builder.Services.AddScoped<AiSettingsService>();
 builder.Services.AddScoped<TemplateService>();
 builder.Services.AddScoped<FollowUpService>();
+builder.Services.AddScoped<ReactivationService>();
+builder.Services.AddSingleton(new ReactivationRules(
+    builder.Configuration.GetValue("Reactivation:MonthsWithoutContact", ReactivationRules.DefaultMonths)));
 builder.Services.AddScoped<IJobHandler, AnswerConversationHandler>();
 builder.Services.AddScoped<IJobHandler, SendMessageHandler>();
 builder.Services.AddScoped<IJobHandler, NotifyHandoffHandler>();
@@ -77,6 +82,7 @@ app.MapMessageEndpoints();
 app.MapWebhookEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapSettingsEndpoints();
+app.MapReactivationEndpoints();
 
 await app.RunAsync();
 return 0;
