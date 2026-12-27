@@ -71,6 +71,15 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
             .ToListAsync(cancellationToken);
     }
 
+    public Task UpdateStatusAsync(
+        string externalId,
+        MessageStatus status,
+        IReadOnlyList<MessageStatus> replaced,
+        CancellationToken cancellationToken) =>
+        context.Messages
+            .Where(message => message.ExternalId == externalId && replaced.Contains(message.Status))
+            .ExecuteUpdateAsync(message => message.SetProperty(item => item.Status, status), cancellationToken);
+
     public void Add(Contact contact) => context.Contacts.Add(contact);
 
     public void Add(NextAction action) => context.NextActions.Add(action);

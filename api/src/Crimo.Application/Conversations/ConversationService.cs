@@ -31,6 +31,16 @@ public class ConversationService(IConversationRepository conversations, IJobQueu
         return ReceiveResult.Received;
     }
 
+    /// <summary>Aviso sobre mensagem desconhecida não faz nada.</summary>
+    public async Task UpdateDeliveriesAsync(IReadOnlyList<DeliveryUpdate> updates, CancellationToken cancellationToken)
+    {
+        foreach (var (externalId, status) in updates)
+        {
+            await conversations.UpdateStatusAsync(
+                externalId, status, DeliveryProgress.ReplacedBy(status), cancellationToken);
+        }
+    }
+
     public async Task<MessagePage> ListMessagesAsync(
         Guid contactId, Guid? cursor, int limit, CancellationToken cancellationToken)
     {

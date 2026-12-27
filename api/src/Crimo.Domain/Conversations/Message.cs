@@ -17,6 +17,7 @@ public class Message
     /// <summary>Identificador do WhatsApp. É único, e por isso um evento repetido não duplica a mensagem.</summary>
     public string? ExternalId { get; init; }
 
+    /// <summary>Nas enviadas, avança conforme <see cref="DeliveryProgress"/>.</summary>
     public required MessageStatus Status { get; init; }
 
     public required DateTimeOffset SentAt { get; init; }
