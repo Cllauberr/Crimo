@@ -1,5 +1,6 @@
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
+using Crimo.Domain.Knowledge;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Jobs;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -14,6 +15,12 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
     public DbSet<StageChange> StageChanges => Set<StageChange>();
 
     public DbSet<NextAction> NextActions => Set<NextAction>();
+
+    public DbSet<Property> Properties => Set<Property>();
+
+    public DbSet<PropertyPriceChange> PropertyPriceChanges => Set<PropertyPriceChange>();
+
+    public DbSet<Faq> Faqs => Set<Faq>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
