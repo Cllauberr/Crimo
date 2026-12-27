@@ -1,4 +1,3 @@
-using Crimo.Application.Conversations;
 using Crimo.Domain.Contacts;
 
 namespace Crimo.Application.Reactivation;
@@ -17,7 +16,7 @@ public class ReactivationService(IReactivationRepository repository, Reactivatio
     public async Task<CandidatePage> ListCandidatesAsync(
         Guid brokerId, CandidateFilter filter, int limit, CancellationToken cancellationToken)
     {
-        var quietSince = clock.GetUtcNow().AddMonths(-rules.MonthsWithoutContact);
+        var quietSince = rules.QuietSince(clock.GetUtcNow());
 
         // Um a mais que o pedido mostra se existe outra página.
         var found = await repository.ListAsync(brokerId, quietSince, filter, limit + 1, cancellationToken);
@@ -27,9 +26,7 @@ public class ReactivationService(IReactivationRepository repository, Reactivatio
     }
 
     private static Candidate ToCandidate(OldContact item) => new(
-        item.Target.Contact,
-        DescribeTopic(item.Facts),
-        TemplateService.FindObstacle(item.Target, MessageTemplate.Reactivation, item.UnansweredTemplates));
+        item.Target.Contact, DescribeTopic(item.Facts), item.FindObstacle());
 
     private static string? DescribeTopic(IReadOnlyList<ContactFact> facts)
     {

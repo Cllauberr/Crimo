@@ -47,6 +47,10 @@ public interface IConversationRepository
     /// </summary>
     Task<ConversationTarget?> LockTargetAsync(Guid conversationId, CancellationToken cancellationToken);
 
+    /// <summary>Trava o cliente e cria a conversa de quem nunca escreveu. Vazio se o cliente não existe mais.</summary>
+    Task<ConversationTarget?> LockContactTargetAsync(
+        Guid contactId, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>
     /// Como <see cref="LockTargetAsync"/>, a partir de uma ação do cliente. Cria a conversa de quem nunca escreveu.
     /// </summary>

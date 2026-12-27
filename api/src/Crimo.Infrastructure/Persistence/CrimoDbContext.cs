@@ -3,6 +3,7 @@ using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
 using Crimo.Domain.Knowledge;
 using Crimo.Domain.Notifications;
+using Crimo.Domain.Reactivation;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Jobs;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -39,6 +40,10 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
     public DbSet<Faq> Faqs => Set<Faq>();
 
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+
+    public DbSet<ReactivationBatch> ReactivationBatches => Set<ReactivationBatch>();
+
+    public DbSet<ReactivationItem> ReactivationItems => Set<ReactivationItem>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 

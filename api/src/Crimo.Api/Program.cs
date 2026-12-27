@@ -42,6 +42,8 @@ builder.Services.AddScoped<AiSettingsService>();
 builder.Services.AddScoped<TemplateService>();
 builder.Services.AddScoped<FollowUpService>();
 builder.Services.AddScoped<ReactivationService>();
+builder.Services.AddScoped<ReactivationBatchService>();
+builder.Services.AddScoped<IJobHandler, ReactivationHandler>();
 builder.Services.AddSingleton(new ReactivationRules(
     builder.Configuration.GetValue("Reactivation:MonthsWithoutContact", ReactivationRules.DefaultMonths)));
 builder.Services.AddScoped<IJobHandler, AnswerConversationHandler>();
