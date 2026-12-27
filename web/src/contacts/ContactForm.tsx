@@ -47,9 +47,9 @@ export function ContactForm({ contact, cancelTo, error, isSaving, onSave }: Cont
         name="phone"
         type="tel"
         autoComplete="off"
-        required
+        required={!contact || contact.phone !== null}
         hint="Com DDD, como (88) 99999-0001"
-        defaultValue={contact && formatPhone(contact.phone)}
+        defaultValue={contact?.phone ? formatPhone(contact.phone) : ''}
         error={fields.phone?.[0]}
       />
       <Field

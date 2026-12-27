@@ -268,7 +268,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string | null;
-            phone: string;
+            /** @description Vazio quando a pessoa escreveu pelo WhatsApp sem mostrar o número (ADR-0008). */
+            phone: string | null;
             source: string;
             stage: components["schemas"]["Stage"];
             lostReason: string | null;

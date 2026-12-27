@@ -293,3 +293,23 @@ test('editar só a origem não reenvia nome nem telefone', async () => {
   const patch = requests.find((request) => request.method === 'PATCH')!
   expect(await patch.json()).toEqual({ source: 'Instagram' })
 })
+
+test('cliente que não mostra o número pode ser editado sem informar telefone', async () => {
+  const semNumero: Contact = { ...maria, phone: null }
+  const { requests } = openApp(`/clientes/${maria.id}`, {
+    ...session,
+    [`GET /api/contacts/${maria.id}`]: () => detail(semNumero),
+    [`PATCH /api/contacts/${maria.id}`]: () => Response.json(semNumero),
+  })
+  expect(await screen.findByText('Sem telefone')).not.toHaveAttribute('href')
+  await userEvent.click(screen.getByRole('link', { name: 'Editar' }))
+  expect(await screen.findByLabelText('Telefone')).toHaveValue('')
+  expect(screen.getByLabelText('Telefone')).not.toBeRequired()
+  await userEvent.type(screen.getByLabelText('Nome'), ' Silva')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+  expect(await screen.findByRole('link', { name: 'Editar' })).toBeInTheDocument()
+  const sent = requests.find((request) => request.method === 'PATCH')!
+  expect(await sent.json()).toEqual({ name: 'Maria Exemplo Silva' })
+})
