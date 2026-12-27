@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Crimo.Infrastructure.Persistence;
 using Crimo.IntegrationTests.Auth;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Crimo.IntegrationTests.Knowledge;
@@ -31,6 +34,27 @@ public class FaqTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory>
         var items = await ListAsync(client);
         Assert.Equal(["Não.", "Sim."], items.Select(item => item.GetProperty("answer").GetString()));
         Assert.Equal([false, true], items.Select(item => item.GetProperty("isActive").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Audit_records_only_real_changes()
+    {
+        using var client = await TestBroker.OpenSessionAsync(factory);
+        using var created = await SendAsync(client, HttpMethod.Post, Route, "Aceita?", "Sim.", true);
+        var path = created.Headers.Location!.OriginalString;
+
+        using var nothingNew = await SendAsync(client, HttpMethod.Put, path, "Aceita?", "Sim.", true);
+        using var edited = await SendAsync(client, HttpMethod.Put, path, "Aceita?", "Não.", true);
+
+        var id = (await ReadAsync(created)).GetProperty("id").GetGuid();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<CrimoDbContext>();
+        var audited = await context.AuditEntries
+            .Where(entry => entry.EntityId == id)
+            .OrderBy(entry => entry.OccurredAt)
+            .Select(entry => entry.Action)
+            .ToListAsync(CancellationToken);
+        Assert.Equal(["Created", "Updated"], audited);
     }
 
     [Theory]

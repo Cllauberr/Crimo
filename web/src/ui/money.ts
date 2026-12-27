@@ -1,7 +1,7 @@
 const moneyFormat = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const inputFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2 })
 // Ponto só de milhar e vírgula só de centavos: "100.50" poderia ser cem ou cem mil.
-const moneyPattern = /^(?:R\$)?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/
+const moneyPattern = /^(?:R\$)?\s*([1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/
 
 export function formatMoney(value: number) {
   return moneyFormat.format(value)
