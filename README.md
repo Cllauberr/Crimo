@@ -34,6 +34,12 @@ dotnet run --project src/Crimo.Api
 
 A API abre em `http://localhost:5080`. Para saber se ela e o banco estão no ar, acesse `http://localhost:5080/health`: a resposta é `Healthy`.
 
+Para criar o seu usuário, com a API parada, rode e responda às perguntas:
+
+```
+dotnet run --project src/Crimo.Api -- criar-corretor
+```
+
 Os testes usam só o banco `crimo_test`. Para rodar, ainda na pasta `api`:
 
 ```
