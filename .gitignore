@@ -7,6 +7,10 @@ obj/
 TestResults/
 *.user
 
+# Node
+node_modules/
+dist/
+
 # Ferramentas de edição
 .vs/
 .idea/
