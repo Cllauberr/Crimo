@@ -21,11 +21,17 @@ public class TemplateService(
     private const int RecentLimit = 20;
 
     /// <summary>Por que o sistema não pode enviar agora, em palavras para o corretor. Vazio quando pode.</summary>
-    public async Task<string?> FindObstacleAsync(ConversationTarget target, CancellationToken cancellationToken) =>
-        FindObstacle(target)
-        ?? (await conversations.CountUnansweredTemplatesAsync(target.Conversation.Id, cancellationToken) >= MaxUnanswered
-            ? "Já não respondeu às últimas mensagens."
-            : null);
+    public async Task<string?> FindObstacleAsync(
+        ConversationTarget target, string templateName, CancellationToken cancellationToken) =>
+        FindObstacle(
+            target,
+            templateName,
+            await conversations.CountUnansweredTemplatesAsync(target.Conversation.Id, cancellationToken));
+
+    /// <param name="unanswered">Modelos seguidos que o cliente não respondeu.</param>
+    public static string? FindObstacle(ConversationTarget target, string templateName, int unanswered) =>
+        FindObstacle(target, templateName)
+        ?? (unanswered >= MaxUnanswered ? "Já não respondeu às últimas mensagens." : null);
 
     /// <summary>Vazio quando o modelo não está aprovado.</summary>
     public async Task<MessageTemplate?> FindApprovedAsync(
@@ -62,7 +68,7 @@ public class TemplateService(
             return;
         }
 
-        if (FindObstacle(target) is { } obstacle)
+        if (FindObstacle(target, message.TemplateName!) is { } obstacle)
         {
             await GiveUpAsync(job, obstacle, cancellationToken);
             return;
@@ -124,7 +130,7 @@ public class TemplateService(
 
     public static string NoteFor(string reason) => $"Retomar a conversa: a mensagem automática não saiu. {reason}";
 
-    private static string? FindObstacle(ConversationTarget target)
+    private static string? FindObstacle(ConversationTarget target, string templateName)
     {
         if (!target.IsAiEnabled)
         {
@@ -136,10 +142,15 @@ public class TemplateService(
             return "Falta ligar o número do WhatsApp.";
         }
 
-        // Hipótese: quem já comprou ou desistiu só volta a ser procurado pelo corretor.
-        if (target.Contact.Stage is Stage.Won or Stage.Lost)
+        if (target.Contact.Stage == Stage.Won)
         {
-            return "O cliente está em Venda concluída ou Perdido.";
+            return "O cliente está em Venda concluída.";
+        }
+
+        // Hipótese: quem desistiu só recebe mensagem quando o corretor o escolhe na lista de clientes antigos.
+        if (target.Contact.Stage == Stage.Lost && templateName == MessageTemplate.FollowUp)
+        {
+            return "O cliente está em Perdido.";
         }
 
         return SendingPolicy.CheckTemplate(MessageAuthor.Ai, target.Contact, target.Conversation) switch
