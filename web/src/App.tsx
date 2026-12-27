@@ -5,6 +5,10 @@ import { ContactListPage } from './contacts/ContactListPage'
 import { ContactPage } from './contacts/ContactPage'
 import { EditContactPage } from './contacts/EditContactPage'
 import { NewContactPage } from './contacts/NewContactPage'
+import { FaqListPage } from './knowledge/FaqListPage'
+import { FaqPage } from './knowledge/FaqPage'
+import { PropertyListPage } from './knowledge/PropertyListPage'
+import { PropertyPage } from './knowledge/PropertyPage'
 import { AppLayout } from './layout/AppLayout'
 import { TodayPage } from './today/TodayPage'
 
@@ -19,6 +23,12 @@ export function App() {
           <Route path="/clientes/novo" element={<NewContactPage />} />
           <Route path="/clientes/:contactId" element={<ContactPage />} />
           <Route path="/clientes/:contactId/editar" element={<EditContactPage />} />
+          <Route path="/imoveis" element={<PropertyListPage />} />
+          <Route path="/imoveis/novo" element={<PropertyPage />} />
+          <Route path="/imoveis/:propertyId" element={<PropertyPage />} />
+          <Route path="/perguntas" element={<FaqListPage />} />
+          <Route path="/perguntas/novo" element={<FaqPage />} />
+          <Route path="/perguntas/:faqId" element={<FaqPage />} />
           <Route path="*" element={<Navigate to="/hoje" replace />} />
         </Route>
       </Route>

@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { FieldNote } from './FieldNote'
 import { input } from './styles'
 
 type FieldProps = Omit<ComponentProps<'input'>, 'id' | 'className'> & {
@@ -11,7 +12,7 @@ type FieldProps = Omit<ComponentProps<'input'>, 'id' | 'className'> & {
 
 export function Field({ label, hint, error, action, ...inputProps }: FieldProps) {
   const id = useId()
-  const note = error ?? hint
+  const hasNote = Boolean(error ?? hint)
 
   return (
     <div className="flex flex-col gap-1">
@@ -25,14 +26,10 @@ export function Field({ label, hint, error, action, ...inputProps }: FieldProps)
         {...inputProps}
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={note ? `${id}-note` : undefined}
+        aria-describedby={hasNote ? `${id}-note` : undefined}
         className={input}
       />
-      {note && (
-        <p id={`${id}-note`} className={error ? 'text-sm text-red-700' : 'text-sm text-stone-600'}>
-          {note}
-        </p>
-      )}
+      <FieldNote id={`${id}-note`} hint={hint} error={error} />
     </div>
   )
 }
