@@ -3,12 +3,18 @@ import { setTimeout } from 'node:timers/promises'
 import { expect, type APIRequestContext } from '@playwright/test'
 import { apiEnvironment, apiUrl, runApiCommand } from './app'
 import type { Broker } from './broker'
+import { getNow } from './clock'
 import type { Schemas, Session } from './session'
 
 type SendOptions = {
   /** Repita para fazer o papel do WhatsApp quando ele entrega a mesma mensagem duas vezes. */
   id?: string
   secret?: string
+}
+
+/** Liga um número fictício do WhatsApp ao corretor: sem mensagem, o simulador do terminal só faz isso. */
+export async function connectNumber(broker: Broker) {
+  await runApiCommand('simular-cliente', [broker.email, 'Maria Exemplo', '88999990001', ''])
 }
 
 /** Cliente fictício que escreve pelo WhatsApp. A mensagem entra assinada, pelo mesmo caminho de uma real. */
@@ -26,15 +32,15 @@ export class Customer {
   }
 
   static async create(request: APIRequestContext, broker: Broker, session: Session) {
-    // Sem mensagem nenhuma, o simulador do terminal só liga o número fictício ao corretor.
-    await runApiCommand('simular-cliente', [broker.email, 'Maria Exemplo', '88999990001', ''])
+    await connectNumber(broker)
     const { brokerId } = await session.call<Schemas['Session']>('GET', '/api/auth/me')
     return new Customer(request, session, `simulado-${brokerId.replaceAll('-', '')}`)
   }
 
   /** Devolve a resposta do recebimento, para os testes que esperam uma recusa. */
-  send(text: string, { id = `wamid.automacao.${randomUUID()}`, secret }: SendOptions = {}) {
+  async send(text: string, { id = `wamid.automacao.${randomUUID()}`, secret }: SendOptions = {}) {
     const number = this.phone.slice(1)
+    const sentAt = await getNow(this.request)
     const value = {
       messaging_product: 'whatsapp',
       metadata: { display_phone_number: 'simulado', phone_number_id: this.phoneNumberId },
@@ -43,7 +49,7 @@ export class Customer {
         {
           from: number,
           id,
-          timestamp: String(Math.floor(Date.now() / 1000)),
+          timestamp: String(Math.floor(sentAt.getTime() / 1000)),
           type: 'text',
           text: { body: text },
         },

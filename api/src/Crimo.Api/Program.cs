@@ -5,6 +5,7 @@ using Crimo.Api.Conversations;
 using Crimo.Api.Knowledge;
 using Crimo.Api.Reactivation;
 using Crimo.Api.Settings;
+using Crimo.Api.Simulation;
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
@@ -29,7 +30,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new EnumNameConverter());
     options.SerializerOptions.Converters.Add(new DateTimeWithOffsetConverter());
 });
-builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(builder.IsClockChangeAllowed() ? new SimulatedClock() : TimeProvider.System);
 builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<ContactImportService>();
 builder.Services.AddScoped<FactService>();
@@ -85,6 +86,7 @@ app.MapWebhookEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapSettingsEndpoints();
 app.MapReactivationEndpoints();
+app.MapClockEndpoints();
 
 await app.RunAsync();
 return 0;

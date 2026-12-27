@@ -9,18 +9,26 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH'
 /** O corretor com a sessão aberta, falando direto com a API. */
 export class Session {
   private readonly request: APIRequestContext
-  private readonly csrfToken: string
+  private readonly broker: Broker
+  private csrfToken = ''
 
-  private constructor(request: APIRequestContext, csrfToken: string) {
+  private constructor(request: APIRequestContext, broker: Broker) {
     this.request = request
-    this.csrfToken = csrfToken
+    this.broker = broker
   }
 
-  static async open(request: APIRequestContext, { email, password }: Broker) {
-    const response = await request.post('/api/auth/login', { data: { email, password } })
+  static async open(request: APIRequestContext, broker: Broker) {
+    const session = new Session(request, broker)
+    await session.logIn()
+    return session
+  }
+
+  /** Use de novo quando o tempo passar: a sessão vence. */
+  async logIn() {
+    const { email, password } = this.broker
+    const response = await this.request.post('/api/auth/login', { data: { email, password } })
     expect(response.status()).toBe(200)
-    const { csrfToken } = (await response.json()) as Schemas['Session']
-    return new Session(request, csrfToken)
+    this.csrfToken = ((await response.json()) as Schemas['Session']).csrfToken
   }
 
   /** Sem conferir o resultado, para os testes que esperam uma recusa. */

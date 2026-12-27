@@ -25,7 +25,11 @@ export function apiEnvironment() {
     WhatsApp__AppSecret: 'segredo ficticio da automacao',
     // Todos os testes entram do mesmo endereço; o limite real tem teste próprio na API.
     Auth__LoginAttemptsPerMinute: '1000',
+    // Abre a rota que adianta o relógio. Só existe em desenvolvimento.
+    Simulation__AllowClockChange: 'true',
   }
+  // No Windows, uma variável com o mesmo nome em outra caixa ganharia destas.
+  for (const name of Object.keys(environment)) delete process.env[name]
   return environment
 }
 
@@ -38,7 +42,13 @@ function findTestDatabase() {
     throw new Error('Configure ConnectionStrings:CrimoTest com dotnet user-secrets. Veja o README.')
   }
 
-  if (!/(^|;)\s*Database=[^;]*_test\s*(;|$)/i.test(connection)) {
+  // Com o nome repetido, valeria o último: só um banco pode aparecer.
+  const databases = connection
+    .split(';')
+    .map((part) => part.split('=').map((text) => text.trim()))
+    .filter(([name = '']) => /^(database|db)$/i.test(name))
+
+  if (databases.length !== 1 || !/^\w+_test$/.test(databases[0]?.[1] ?? '')) {
     throw new Error('Os testes só rodam em um banco com nome terminado em "_test".')
   }
 
