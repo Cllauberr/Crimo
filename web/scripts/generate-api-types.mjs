@@ -7,6 +7,7 @@ const usedPaths = [
   '/api/auth/login',
   '/api/auth/logout',
   '/api/auth/me',
+  '/api/day',
   '/api/contacts',
   '/api/contacts/{contactId}',
   '/api/contacts/{contactId}/stage',

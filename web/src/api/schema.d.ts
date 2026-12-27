@@ -50,6 +50,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista do dia (RF-018) */
+        get: operations["getDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -167,11 +184,15 @@ export interface components {
         ProblemErrors: {
             [key: string]: string[];
         };
-        /** @enum {string} */
-        Stage: "New" | "InService" | "Qualified" | "Visit" | "Negotiation" | "Won" | "Lost";
-        ContactPage: {
-            items: components["schemas"]["Contact"][];
-            nextCursor: string | null;
+        Day: {
+            /** Format: date */
+            date: string;
+            handoffs: components["schemas"]["DayHandoff"][];
+            actions: components["schemas"]["DayAction"][];
+        };
+        DayHandoff: {
+            contact: components["schemas"]["Contact"];
+            handoff: components["schemas"]["Handoff"];
         };
         Contact: {
             /** Format: uuid */
@@ -186,7 +207,43 @@ export interface components {
             lastMessageAt: string | null;
         };
         /** @enum {string} */
+        Stage: "New" | "InService" | "Qualified" | "Visit" | "Negotiation" | "Won" | "Lost";
+        /** @enum {string} */
         ConsentStatus: "Unknown" | "Granted" | "Revoked";
+        Handoff: {
+            /** Format: uuid */
+            id: string;
+            reason: components["schemas"]["HandoffReason"];
+            summary: string;
+            /** Format: date-time */
+            openedAt: string;
+        };
+        /** @enum {string} */
+        HandoffReason: "RequestedHuman" | "Negotiation" | "CreditApproval" | "Complaint" | "SensitiveData" | "MissingInformation" | "Media" | "AiFailure" | "SpendLimit";
+        DayAction: {
+            contact: components["schemas"]["Contact"];
+            action: components["schemas"]["NextAction"];
+            isOverdue: boolean;
+        };
+        NextAction: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contactId: string;
+            type: components["schemas"]["ActionType"];
+            /** Format: date-time */
+            dueAt: string;
+            note: string | null;
+            status: components["schemas"]["ActionStatus"];
+        };
+        /** @enum {string} */
+        ActionType: "FollowUp" | "BrokerTask";
+        /** @enum {string} */
+        ActionStatus: "Pending" | "Done" | "Canceled";
+        ContactPage: {
+            items: components["schemas"]["Contact"][];
+            nextCursor: string | null;
+        };
         ContactCreate: {
             name: string;
             phone: string;
@@ -206,16 +263,6 @@ export interface components {
         };
         /** @enum {string} */
         Control: "Ai" | "WaitingBroker" | "Broker";
-        Handoff: {
-            /** Format: uuid */
-            id: string;
-            reason: components["schemas"]["HandoffReason"];
-            summary: string;
-            /** Format: date-time */
-            openedAt: string;
-        };
-        /** @enum {string} */
-        HandoffReason: "RequestedHuman" | "Negotiation" | "CreditApproval" | "Complaint" | "SensitiveData" | "MissingInformation" | "Media" | "AiFailure" | "SpendLimit";
         Fact: {
             /** Format: uuid */
             id: string;
@@ -229,21 +276,6 @@ export interface components {
         FactKind: "Interest" | "Region" | "PropertyType" | "PurchaseTimeframe" | "FamilyIncome" | "Occupation" | "IncomeType" | "PaysRent" | "FirstProperty" | "Fgts" | "DownPayment";
         /** @enum {string} */
         FactStatus: "Declared" | "Confirmed" | "Superseded" | "Conflict";
-        NextAction: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            contactId: string;
-            type: components["schemas"]["ActionType"];
-            /** Format: date-time */
-            dueAt: string;
-            note: string | null;
-            status: components["schemas"]["ActionStatus"];
-        };
-        /** @enum {string} */
-        ActionType: "FollowUp" | "BrokerTask";
-        /** @enum {string} */
-        ActionStatus: "Pending" | "Done" | "Canceled";
         ContactUpdate: {
             name?: string;
             phone?: string;
@@ -390,6 +422,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Session"];
+                };
+            };
+            401: components["responses"]["E401"];
+        };
+    };
+    getDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Day"];
                 };
             };
             401: components["responses"]["E401"];
