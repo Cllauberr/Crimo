@@ -178,6 +178,7 @@ public class WebhookTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
             new { id = Id(), timestamp, type = "text", text = new { body = "sem remetente" } },
             new { from = Maria, id = Id(), timestamp = "ontem", type = "text", text = "formato errado" },
             "nem objeto é",
+            new { from = Maria, id = new string('x', 10_000), timestamp, type = "text", text = new { body = "identificador gigante" } },
             new { from = Maria, id = Id(), timestamp, type = "text", text = new { body = "nulo\0 no meio" } },
         ]));
 
@@ -355,6 +356,41 @@ public class WebhookTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
             entry.Contains("zuleica", StringComparison.OrdinalIgnoreCase)
             || entry.Contains("77770002")
             || entry.Contains("zilhoes"));
+    }
+
+    [Fact]
+    public async Task Discarded_messages_are_counted_in_the_log()
+    {
+        using var logs = new LogCollector();
+        await using var loggedFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureLogging(logging => logging.AddProvider(logs)));
+        using var client = loggedFactory.CreateClient();
+        var timestamp = Now.ToUnixTimeSeconds().ToString();
+
+        using var response = await WhatsAppEvents.SendAsync(client, WhatsAppEvents.Change("numero-de-ninguem",
+        [
+            WhatsAppEvents.Text(WhatsAppEvents.NewId(), "número curto demais", Now, "290123"),
+            new { from = Maria, timestamp, type = "text" },
+            new { from = Maria, id = "1", timestamp, type = "reaction" },
+        ]));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(logs.Entries, entry => entry.Contains("2 mensagens do WhatsApp não puderam ser guardadas"));
+        Assert.DoesNotContain(logs.Entries, entry => entry.Contains("290123"));
+    }
+
+    [Fact]
+    public async Task Broken_field_name_does_not_block_the_other_messages()
+    {
+        var (broker, client) = await OpenAsync();
+        var good = JsonSerializer.Serialize(WhatsAppEvents.Text(WhatsAppEvents.NewId(), "Oi", Now, Maria));
+        var change = JsonSerializer.Serialize(WhatsAppEvents.Change(broker.PhoneNumberId, []))
+            .Replace("\"messages\":[]", "\"messages\":[{\"\\ud800\":1}," + good + "]");
+
+        using var response = await WhatsAppEvents.SendRawAsync(client, $$"""{"entry":[{"changes":[{{change}}]}]}""");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(await MessagesAsync(client, Assert.Single(await ContactsAsync(client))));
     }
 
     private async Task<(TestBroker Broker, HttpClient Client)> OpenAsync()
