@@ -3,6 +3,8 @@ import { NavLink, Outlet } from 'react-router'
 const pages = [
   { to: '/hoje', label: 'Hoje' },
   { to: '/clientes', label: 'Clientes' },
+  { to: '/imoveis', label: 'Imóveis' },
+  { to: '/perguntas', label: 'Perguntas' },
 ]
 
 export function AppLayout() {
