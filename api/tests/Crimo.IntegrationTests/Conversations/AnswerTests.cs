@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Crimo.Application.Assistant;
 using Crimo.Application.Contacts;
@@ -136,6 +137,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.Equal(AiRunOutcome.Blocked, await OutcomeAsync(job));
+        Assert.Equal(HandoffReason.AiFailure, (await HandoffAsync(job)).Reason);
     }
 
     [Fact]
@@ -150,6 +152,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         Assert.Single(_assistant.Requests);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(first));
         Assert.Equal(AiRunOutcome.HandedOff, await OutcomeAsync(first));
+        var handoff = await HandoffAsync(first);
+        Assert.Equal((HandoffReason.RequestedHuman, "Pediu para falar com o corretor."), (handoff.Reason, handoff.Summary));
     }
 
     [Fact]
@@ -220,6 +224,49 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         Assert.Empty(_assistant.Requests);
         Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+        Assert.Equal(HandoffReason.Media, (await HandoffAsync(job)).Reason);
+    }
+
+    [Fact]
+    public async Task Refused_text_does_not_lose_the_reason_of_the_transfer()
+    {
+        var job = await ReceiveAsync("faz por 90?");
+        var summary = new string('a', Handoff.SummaryMaxLength + 1);
+        _assistant.Reply = _ => new AssistantReply
+        {
+            Text = "Fechado por 90 mil!",
+            Handoff = new HandoffRequest(HandoffReason.Negotiation, summary),
+        };
+
+        await RunAsync(job);
+
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        var handoff = await HandoffAsync(job);
+        Assert.Equal((HandoffReason.Negotiation, Handoff.SummaryMaxLength), (handoff.Reason, handoff.Summary.Length));
+    }
+
+    [Fact]
+    public async Task Broker_sees_who_waits_in_the_day_and_in_the_contact()
+    {
+        var job = await ReceiveAsync("se eu der 40 mil de entrada vc faz por 90?");
+        await RunAsync(job);
+        using var client = await _broker.OpenSessionAsync(_factory.CreateClient());
+        using var other = await (await TestBroker.CreateAsync(_factory.Services)).OpenSessionAsync(_factory.CreateClient());
+
+        var day = await client.GetFromJsonAsync<JsonElement>("/api/day", CancellationToken);
+        var waiting = Assert.Single(day.GetProperty("handoffs").EnumerateArray());
+        var contactId = waiting.GetProperty("contact").GetProperty("id").GetGuid();
+        var detail = await client.GetFromJsonAsync<JsonElement>($"/api/contacts/{contactId}", CancellationToken);
+        var othersDay = await other.GetFromJsonAsync<JsonElement>("/api/day", CancellationToken);
+
+        Assert.Equal("Negotiation", waiting.GetProperty("handoff").GetProperty("reason").GetString());
+        Assert.Contains("por 90", waiting.GetProperty("handoff").GetProperty("summary").GetString());
+        var conversation = detail.GetProperty("conversation");
+        Assert.Equal("WaitingBroker", conversation.GetProperty("control").GetString());
+        Assert.Equal(
+            waiting.GetProperty("handoff").GetProperty("id").GetGuid(),
+            conversation.GetProperty("openHandoff").GetProperty("id").GetGuid());
+        Assert.Empty(othersDay.GetProperty("handoffs").EnumerateArray());
     }
 
     [Fact]
@@ -234,6 +281,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         Assert.Empty(_assistant.Requests);
         Assert.Single(await MessagesAsync(job));
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
+        Assert.Contains("24 horas", (await HandoffAsync(job)).Summary);
     }
 
     [Theory]
@@ -250,6 +298,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.DoesNotContain(await MessagesAsync(job), message => message.Status == MessageStatus.Queued);
+        Assert.Equal(HandoffReason.AiFailure, (await HandoffAsync(job)).Reason);
     }
 
     [Fact]
@@ -340,6 +389,12 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         await using var context = TestDatabase.CreateContext();
         return (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).Control;
+    }
+
+    private static async Task<Handoff> HandoffAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.Handoffs.SingleAsync(handoff => handoff.ConversationId == job.ConversationId, CancellationToken);
     }
 
     private static async Task<AiRunOutcome> OutcomeAsync(AnswerConversationJob job)
