@@ -136,6 +136,8 @@ public class AnswerService(
         var reply = await assistant.ReplyAsync(request, cancellationToken);
         var duration = clock.GetElapsedTime(start);
         var answer = Judge(reply, request);
+        var alreadyRead = history.Where(target.Conversation.WasReadByAi).Select(message => message.Id).ToHashSet();
+        answer = answer with { Facts = [.. answer.Facts.Where(fact => !alreadyRead.Contains(fact.MessageId))] };
 
         return (answer, new AiRun
         {
@@ -210,6 +212,12 @@ public class AnswerService(
 
         var isReadOnly = refusal == SendingRefusal.AiNotInControl;
         AddRun(isReadOnly && answer.Outcome != AiRunOutcome.ConsentRevoked ? AiRunOutcome.ReadOnly : answer.Outcome);
+
+        if (run is not null)
+        {
+            target.Conversation.RegisterReading(latest[^1]);
+        }
+
         await facts.DeclareAsync(target.Contact.Id, answer.Facts, cancellationToken);
 
         if (answer.Outcome == AiRunOutcome.ConsentRevoked)
