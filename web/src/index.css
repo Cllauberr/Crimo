@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 
 @layer base {
+  html {
+    /* A barra inferior fixa não pode cobrir o que recebe o foco. */
+    scroll-padding-bottom: 6rem;
+  }
+
   body {
     @apply bg-stone-50 text-stone-900;
   }

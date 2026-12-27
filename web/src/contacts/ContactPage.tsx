@@ -54,8 +54,7 @@ export function ContactPage() {
         <p className="text-stone-600 wrap-anywhere">Origem: {contact.source}</p>
       </header>
 
-      {/* A chave recomeça o formulário quando a etapa muda, aqui ou em outro aparelho. */}
-      <StageSection key={`${contact.stage}-${contact.lostReason}`} contact={contact} />
+      <StageSection contact={contact} />
       <NextActionsSection contact={contact} actions={nextActions} />
     </main>
   )

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
@@ -34,8 +34,11 @@ const visit: NextAction = {
 
 /** Uma API de mentira que guarda o que recebe, para a tela mostrar o resultado de verdade. */
 async function openContact(contact: Contact, actions: NextAction[]) {
-  const state = { contact, actions }
+  const state = { contact, actions, refusal: undefined as (() => Response) | undefined }
   const patch = async (request: Request) => {
+    // Uma resposta nunca chega na mesma hora; o toque duplo cabe nesse intervalo.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    if (state.refusal) return state.refusal()
     const id = request.url.split('/').at(-1)
     const body = await request.json()
     state.actions = state.actions.map((item) => (item.id === id ? { ...item, ...body } : item))
@@ -65,8 +68,15 @@ async function openContact(contact: Contact, actions: NextAction[]) {
   await screen.findByRole('heading', { name: 'Maria Exemplo' })
   const bodiesOf = (method: string) =>
     Promise.all(app.requests.filter((item) => item.method === method).map((item) => item.json()))
-  return { ...app, bodiesOf }
+  return { ...app, bodiesOf, state }
 }
+
+/** Os dois toques chegam antes de a tela desativar o botão. */
+const tapTwiceAtOnce = (button: HTMLElement) =>
+  act(() => {
+    button.click()
+    button.click()
+  })
 
 const itemOf = (text: RegExp) =>
   screen.getAllByRole('listitem').find((item) => text.test(item.textContent))!
@@ -208,6 +218,82 @@ test('recusa da API mantém o formulário aberto com o motivo', async () => {
     expect(screen.getByLabelText('Data')).toHaveAccessibleDescription('Escolha outra data.'),
   )
   expect(screen.getByLabelText('Data')).toHaveValue('2020-01-01')
+})
+
+test('o formulário abre dentro da ação, com o foco, e devolve o foco ao fechar', async () => {
+  await openContact(maria, [visit, call])
+  const button = () => within(itemOf(/Retomar/)).getByRole('button', { name: 'Remarcar' })
+
+  await userEvent.click(button())
+  const form = within(itemOf(/Retomar/)).getByRole('form', { name: 'Remarcar ação' })
+  expect(within(form).getByRole('heading', { name: 'Remarcar ação' })).toHaveFocus()
+  await userEvent.click(within(form).getByRole('button', { name: 'Voltar' }))
+
+  expect(itemOf(/Retomar/)).toHaveFocus()
+})
+
+test('depois de criar, concluir ou mudar a etapa, o foco vai para o título da seção', async () => {
+  await openContact(maria, [visit, call])
+  const actionsTitle = screen.getByRole('heading', { name: 'Próximas ações' })
+
+  await userEvent.click(within(itemOf(/Ligar/)).getByRole('button', { name: 'Concluir' }))
+  await waitFor(() => expect(actionsTitle).toHaveFocus())
+
+  await userEvent.click(screen.getByRole('button', { name: 'Nova ação' }))
+  expect(screen.getByRole('heading', { name: 'Nova ação' })).toHaveFocus()
+  await userEvent.type(screen.getByLabelText('Data'), '2099-04-01')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
+  await waitFor(() => expect(actionsTitle).toHaveFocus())
+
+  await userEvent.selectOptions(screen.getByRole('combobox'), 'Visita')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar etapa' }))
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Etapa' })).toHaveFocus())
+  expect(screen.getByText('Etapa salva.')).toBeInTheDocument()
+})
+
+test('se criar a próxima e não conseguir encerrar a atual, a ação mostra o erro', async () => {
+  const { state } = await openContact(maria, [call])
+  state.refusal = () => new Response('', { status: 502 })
+  await userEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  await userEvent.type(screen.getByLabelText('Data'), '2099-04-01')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar ação' }))
+
+  expect(await within(itemOf(/Ligar/)).findByRole('alert')).toHaveTextContent(/não respondeu/)
+  expect(screen.getAllByRole('button', { name: 'Concluir' })).toHaveLength(2)
+})
+
+test('toque duplo em Concluir envia um pedido só', async () => {
+  const { bodiesOf } = await openContact(maria, [visit, call])
+
+  tapTwiceAtOnce(within(itemOf(/Ligar/)).getByRole('button', { name: 'Concluir' }))
+
+  expect(await screen.findByText('Encerradas (1)')).toBeInTheDocument()
+  expect(await bodiesOf('PATCH')).toHaveLength(1)
+})
+
+test('toque duplo em Salvar ação cria uma ação só', async () => {
+  const { bodiesOf } = await openContact(maria, [call])
+  await userEvent.click(screen.getByRole('button', { name: 'Nova ação' }))
+  await userEvent.type(screen.getByLabelText('Data'), '2099-04-01')
+
+  tapTwiceAtOnce(screen.getByRole('button', { name: 'Salvar ação' }))
+
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Nova ação' })).toBeNull())
+  expect(await bodiesOf('POST')).toHaveLength(1)
+})
+
+test('ação encerrada em outro aparelho atualiza a ficha e explica', async () => {
+  const { state } = await openContact(maria, [visit, call])
+  state.actions = [visit, { ...call, status: 'Canceled' }]
+  state.refusal = () =>
+    Response.json({ title: 'Esta ação já foi encerrada.', status: 409 }, { status: 409 })
+
+  await userEvent.click(within(itemOf(/Ligar/)).getByRole('button', { name: 'Concluir' }))
+
+  expect(await screen.findByText('Encerradas (1)')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('Esta ação já foi encerrada.')
+  expect(screen.getAllByRole('button', { name: 'Concluir' })).toHaveLength(1)
 })
 
 test('perto da meia-noite, o dia é o de Fortaleza', () => {

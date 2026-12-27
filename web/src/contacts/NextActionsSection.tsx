@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatDateTime, toInputs } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
@@ -19,22 +19,59 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
   const create = useCreateNextAction(contact.id)
   const update = useUpdateNextAction()
   const [openForm, setOpenForm] = useState<OpenForm>()
+  const [focusRequest, setFocusRequest] = useState<{ actionId?: string }>()
+  const title = useRef<HTMLHeadingElement>(null)
+  const isBusy = useRef(false)
   const isSaving = create.isPending || update.isPending
   const pending = actions.filter((action) => action.status === 'Pending')
   const closed = actions.filter((action) => action.status !== 'Pending')
   const isActive = contact.stage !== 'Won' && contact.stage !== 'Lost'
 
-  function open(form?: OpenForm) {
+  // O botão tocado some depois de cada operação. O foco vai para a ação ou, se ela saiu, para o título.
+  useEffect(() => {
+    if (!focusRequest) return
+    const item = focusRequest.actionId && document.getElementById(focusRequest.actionId)
+    ;(item || title.current)?.focus()
+  }, [focusRequest])
+
+  function open(form: OpenForm) {
     create.reset()
     update.reset()
     setOpenForm(form)
   }
 
+  function leave(actionId?: string) {
+    create.reset()
+    update.reset()
+    setOpenForm(undefined)
+    setFocusRequest({ actionId })
+  }
+
+  /** O botão só trava no desenho seguinte; dois toques rápidos fariam o pedido duas vezes. */
+  async function once(operation: () => Promise<void>) {
+    if (isBusy.current) return
+    isBusy.current = true
+    try {
+      await operation()
+    } finally {
+      isBusy.current = false
+    }
+  }
+
   function close(action: NextAction, status: Closing) {
     if (isActive && pending.length === 1) open({ kind: 'replace', action, status })
     else {
-      open()
-      update.mutate({ id: action.id, status })
+      setOpenForm(undefined)
+      void once(() => finish(action, status))
+    }
+  }
+
+  async function finish(action: NextAction, status: Closing) {
+    try {
+      await update.mutateAsync({ id: action.id, status })
+      setFocusRequest({})
+    } catch {
+      setFocusRequest({ actionId: action.id }) // O erro aparece na própria ação.
     }
   }
 
@@ -48,48 +85,70 @@ export function NextActionsSection({ contact, actions }: NextActionsSectionProps
     } catch {
       return // O formulário continua aberto e mostra o erro.
     }
-    setOpenForm(undefined)
-    if (form.kind === 'replace') update.mutate({ id: form.action.id, status: form.status })
+    if (form.kind === 'replace') {
+      setOpenForm(undefined)
+      await finish(form.action, form.status)
+    } else leave(form.kind === 'edit' ? form.action.id : undefined)
   }
+
+  const failedId = !openForm && update.error ? update.variables?.id : undefined
+  const form = openForm && (
+    <NextActionForm
+      title={formTitle(openForm)}
+      action={openForm.kind === 'edit' ? openForm.action : undefined}
+      error={create.error ?? update.error}
+      isSaving={isSaving}
+      onSave={(fields) => void once(() => save(openForm, fields))}
+      onClose={() => leave(openForm.kind === 'create' ? undefined : openForm.action.id)}
+    />
+  )
+  const formActionId = openForm && openForm.kind !== 'create' ? openForm.action.id : undefined
+  const isFormInList = pending.some((action) => action.id === formActionId)
 
   return (
     <section aria-labelledby="actions-title" className="flex flex-col gap-3">
-      <h2 id="actions-title" className="text-lg font-bold">
+      <h2 id="actions-title" ref={title} tabIndex={-1} className="text-lg font-bold">
         Próximas ações
       </h2>
 
+      {update.error && failedId && !pending.some((action) => action.id === failedId) && (
+        <ErrorMessage error={update.error} />
+      )}
       {pending.length === 0 && <p className="text-stone-600">Nenhuma ação pendente.</p>}
       <ul className="flex flex-col gap-3">
         {pending.map((action) => (
-          <li key={action.id} className="rounded-lg border border-stone-200 bg-white p-4">
+          <li
+            key={action.id}
+            id={action.id}
+            tabIndex={-1}
+            className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-4"
+          >
             <ActionSummary action={action} />
-            <div className="mt-2 flex flex-wrap gap-x-4">
-              <ActionButton disabled={isSaving} onClick={() => close(action, 'Done')}>
-                Concluir
-              </ActionButton>
-              <ActionButton disabled={isSaving} onClick={() => open({ kind: 'edit', action })}>
-                Remarcar
-              </ActionButton>
-              <ActionButton disabled={isSaving} onClick={() => close(action, 'Canceled')}>
-                Cancelar ação
-              </ActionButton>
-            </div>
+            {update.error && failedId === action.id && <ErrorMessage error={update.error} />}
+            {formActionId === action.id ? (
+              form
+            ) : (
+              <div className="flex flex-wrap gap-x-4">
+                <ActionButton disabled={isSaving} onClick={() => close(action, 'Done')}>
+                  Concluir
+                </ActionButton>
+                <ActionButton disabled={isSaving} onClick={() => open({ kind: 'edit', action })}>
+                  Remarcar
+                </ActionButton>
+                <ActionButton disabled={isSaving} onClick={() => close(action, 'Canceled')}>
+                  Cancelar ação
+                </ActionButton>
+              </div>
+            )}
           </li>
         ))}
       </ul>
 
-      {!openForm && update.error && <ErrorMessage error={update.error} />}
-      {openForm ? (
-        <NextActionForm
-          key={openForm.kind === 'create' ? 'create' : `${openForm.kind}-${openForm.action.id}`}
-          title={formTitle(openForm)}
-          action={openForm.kind === 'edit' ? openForm.action : undefined}
-          error={create.error ?? update.error}
-          isSaving={isSaving}
-          onSave={(fields) => save(openForm, fields)}
-          onClose={() => open()}
-        />
-      ) : (
+      {/* Também aqui se a ação do formulário saiu da lista, para não perder o que foi digitado. */}
+      {form && !isFormInList && (
+        <div className="rounded-lg border border-stone-300 bg-white p-4">{form}</div>
+      )}
+      {!openForm && (
         <button
           type="button"
           disabled={isSaving}

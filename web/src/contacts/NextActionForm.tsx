@@ -1,4 +1,4 @@
-import { type FormEvent } from 'react'
+import { useEffect, useRef, type FormEvent } from 'react'
 import { describeError } from '../api/client'
 import { fromInputs, toInputs } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -27,6 +27,14 @@ export function NextActionForm({
   onSave,
   onClose,
 }: NextActionFormProps) {
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  // Sem isto, o formulário poderia abrir fora da tela, e o leitor de tela não o anunciaria.
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'start' })
+  }, [])
+
   const due = action ? toInputs(action.dueAt) : { date: '', time: '09:00' }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -40,12 +48,10 @@ export function NextActionForm({
   }
 
   return (
-    <form
-      aria-label={title}
-      onSubmit={handleSubmit}
-      className="flex flex-col gap-4 rounded-lg border border-stone-300 bg-white p-4"
-    >
-      <p className="font-medium">{title}</p>
+    <form aria-label={title} onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <h3 ref={heading} tabIndex={-1} className="scroll-mt-4 font-medium">
+        {title}
+      </h3>
       {!action && (
         <Select label="Tipo" name="type" defaultValue="BrokerTask">
           {Object.entries(actionLabels).map(([type, label]) => (
