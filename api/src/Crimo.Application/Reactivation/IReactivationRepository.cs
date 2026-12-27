@@ -38,6 +38,9 @@ public interface IReactivationRepository
     /// <summary>Quantos clientes do lote recusaram mensagens depois que ele começou.</summary>
     Task<int> CountRefusalsAsync(ReactivationBatch batch, CancellationToken cancellationToken);
 
+    /// <summary>Quando foi gravada a última mensagem de lote deste corretor.</summary>
+    Task<DateTimeOffset?> FindLatestStartAsync(Guid brokerId, CancellationToken cancellationToken);
+
     void Add(ReactivationBatch batch);
 
     void Add(ReactivationItem item);

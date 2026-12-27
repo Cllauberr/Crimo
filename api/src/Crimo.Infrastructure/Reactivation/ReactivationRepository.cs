@@ -93,6 +93,13 @@ internal class ReactivationRepository(CrimoDbContext context) : IReactivationRep
             && contact.ConsentRecordedAt > batch.CreatedAt
         select item).CountAsync(cancellationToken);
 
+    public Task<DateTimeOffset?> FindLatestStartAsync(Guid brokerId, CancellationToken cancellationToken) => (
+        from item in context.ReactivationItems
+        join batch in context.ReactivationBatches on item.BatchId equals batch.Id
+        join message in context.Messages on item.MessageId equals (Guid?)message.Id
+        where batch.BrokerId == brokerId
+        select (DateTimeOffset?)message.CreatedAt).MaxAsync(cancellationToken);
+
     public void Add(ReactivationBatch batch) => context.ReactivationBatches.Add(batch);
 
     public void Add(ReactivationItem item) => context.ReactivationItems.Add(item);

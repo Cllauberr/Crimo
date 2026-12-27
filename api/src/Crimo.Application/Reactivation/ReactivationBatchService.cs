@@ -106,9 +106,9 @@ public class ReactivationBatchService(
         {
             item.Skip(obstacle);
         }
-        else if (BrokerCalendar.NextSendingTime(now) is var opening && opening > now)
+        else if (await FindTurnAsync(batch, now, cancellationToken) is var turn && turn > now)
         {
-            jobs.Add(ReactivationJob.Type, new ReactivationJob(itemId), opening);
+            jobs.Add(ReactivationJob.Type, new ReactivationJob(itemId), turn);
         }
         else if (await templates.FindApprovedAsync(target, MessageTemplate.Reactivation, cancellationToken) is { } template)
         {
@@ -129,6 +129,18 @@ public class ReactivationBatchService(
             item.Skip("O sistema falhou.");
             await SaveAsync(cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Quando a próxima mensagem pode sair. Os que passaram das 20 h, ou esperaram com o servidor parado, chegam
+    /// juntos, e um minuto entre eles ainda dá tempo de o lote parar.
+    /// </summary>
+    private async Task<DateTimeOffset> FindTurnAsync(
+        ReactivationBatch batch, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var latest = await repository.FindLatestStartAsync(batch.BrokerId, cancellationToken);
+        var turn = latest + ReactivationBatch.Interval is { } next && next > now ? next : now;
+        return BrokerCalendar.NextSendingTime(turn);
     }
 
     /// <summary>Vazio quando este cliente já foi tratado.</summary>
