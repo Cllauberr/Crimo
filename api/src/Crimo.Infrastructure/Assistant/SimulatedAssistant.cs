@@ -116,6 +116,7 @@ internal class SimulatedAssistant : IAssistant
         return lastRequest is not null
             && answered[^1].Author == MessageAuthor.Ai
             && FollowUpDate([lastRequest], BrokerCalendar.DayOf(lastRequest.SentAt)) is { } date
+            && answered[^1].Body?.Contains(Format(date), StringComparison.Ordinal) == true
                 ? Say($"Combinado! Te chamo no dia {Format(date)}.") with
                 {
                     FollowUpOn = date,

@@ -117,11 +117,12 @@ public partial class MockConversationTests(CrimoApiFactory factory) : IClassFixt
         Assert.Equal(ConsentStatus.Granted, confirmation.Consent);
     }
 
-    [Fact]
-    public async Task Yes_to_anything_else_schedules_nothing()
+    [Theory]
+    [InlineData("C: me chama daqui a 2 meses", "IA: Quer ver uma casa antes?", "C: pode sim")]
+    [InlineData("C: me chama daqui a 2 meses", "IA: Combinado?", "C: na verdade quero ver a casa", "IA: Pode ser com o corretor?", "C: pode sim")]
+    public async Task Yes_to_anything_else_schedules_nothing(params string[] lines)
     {
-        var reply = await ReplyAsync(History(
-            "C: me chama daqui a 2 meses", "IA: Combinado?", "C: na verdade quero ver a casa", "IA: Pode ser com o corretor?", "C: pode sim"));
+        var reply = await ReplyAsync(History(lines));
 
         Assert.Null(reply.FollowUpOn);
         Assert.Null(reply.Consent);
