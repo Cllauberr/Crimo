@@ -136,3 +136,38 @@ test('ação concluída na ficha não reaparece ao voltar, nem com a rede lenta'
   respond(Response.json(emptyDay))
   expect(await screen.findByText('Nada atrasado e nada para hoje.')).toBeInTheDocument()
 })
+
+test.each(['/hoje', `/clientes/${maria.id}`])(
+  'voltar antes de a conclusão terminar mostra a lista certa (começando em %s)',
+  async (start) => {
+    const other = { ...late, id: 'outra', note: 'Visitar', dueAt: '2099-03-11T12:00:00Z' }
+    let day = busyDay
+    let finish = () => {}
+    openApp(start, {
+      ...session,
+      'GET /api/day': () => Response.json(day),
+      [`GET /api/contacts/${maria.id}`]: () =>
+        Response.json({
+          contact: maria,
+          conversation: { control: 'Ai', windowClosesAt: null, openHandoff: null },
+          facts: [],
+          nextActions: [late, other],
+        }),
+      [`PATCH /api/next-actions/${late.id}`]: () =>
+        new Promise((resolve) => {
+          finish = () => {
+            day = emptyDay
+            resolve(Response.json({ ...late, status: 'Done' }))
+          }
+        }),
+    })
+    if (start === '/hoje') await userEvent.click(await screen.findByRole('link', { name: /Maria/ }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Concluir' }))[0]!)
+    await userEvent.click(screen.getByRole('link', { name: 'Hoje' }))
+    expect(await screen.findByRole('link', { name: /Maria/ })).toBeInTheDocument()
+
+    finish()
+
+    expect(await screen.findByText('Nada atrasado e nada para hoje.')).toBeInTheDocument()
+  },
+)

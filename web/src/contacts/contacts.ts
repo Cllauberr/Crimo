@@ -93,7 +93,8 @@ function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>
   const queryClient = useQueryClient()
   const refresh = () => {
     // Sem isto, ao voltar para Hoje a ação recém-concluída apareceria até a resposta chegar.
-    queryClient.removeQueries({ queryKey: ['day'] })
+    // Se Hoje já estiver aberta, a lista é pedida de novo.
+    void queryClient.resetQueries({ queryKey: ['day'] })
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
       queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
