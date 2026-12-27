@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { vi } from 'vitest'
 import { createQueryClient } from './api/queryClient'
 import { App } from './App'
@@ -34,14 +34,23 @@ export function openApp(path: string, answers: Answers) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <App />
-        <CurrentAddress />
+        <BrowserBar />
       </MemoryRouter>
     </QueryClientProvider>,
   )
   return { requests, queryClient }
 }
 
-function CurrentAddress() {
+/** Faz o papel da barra do navegador: mostra o endereço e volta. */
+function BrowserBar() {
+  const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  return <div data-testid="address">{pathname + search}</div>
+  return (
+    <>
+      <div data-testid="address">{pathname + search}</div>
+      <button type="button" onClick={() => navigate(-1)}>
+        Voltar do navegador
+      </button>
+    </>
+  )
 }

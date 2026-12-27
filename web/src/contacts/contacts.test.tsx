@@ -83,6 +83,21 @@ test('tocar em Clientes na barra limpa a busca', async () => {
   expect(screen.getByTestId('address')).toHaveTextContent(/^\/clientes$/)
 })
 
+test('voltar no navegador recupera a busca e a mantém', async () => {
+  openApp('/clientes', { ...session, 'GET /api/contacts': () => page([maria]) })
+  const search = await screen.findByRole('searchbox')
+  await userEvent.type(search, 'maria')
+  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('?busca=maria'))
+  await userEvent.click(screen.getByRole('link', { name: 'Clientes' }))
+  expect(search).toHaveValue('')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar do navegador' }))
+  await new Promise((resolve) => setTimeout(resolve, 400))
+
+  expect(search).toHaveValue('maria')
+  expect(screen.getByTestId('address')).toHaveTextContent('/clientes?busca=maria')
+})
+
 test('mostrar mais acrescenta a página seguinte', async () => {
   openApp('/clientes', {
     ...session,
@@ -221,4 +236,50 @@ test('falha ao carregar a lista permite tentar de novo', async () => {
   await userEvent.click(retry)
 
   expect(await screen.findByRole('link', { name: /Maria/ })).toBeInTheDocument()
+})
+
+test('durante o envio, o botão Salvar não aceita outro toque', async () => {
+  let answer: (response: Response) => void = () => {}
+  const { requests } = openApp('/clientes/novo', {
+    ...session,
+    'POST /api/contacts': () => new Promise<Response>((resolve) => (answer = resolve)),
+    'GET /api/contacts': () => page([maria]),
+  })
+  await userEvent.type(await screen.findByLabelText('Nome'), 'Maria Exemplo')
+  await userEvent.type(screen.getByLabelText('Telefone'), '88 99999-0001')
+
+  await userEvent.dblClick(screen.getByRole('button', { name: 'Salvar' }))
+
+  expect(await screen.findByRole('button', { name: 'Salvando…' })).toBeDisabled()
+  answer(Response.json(maria, { status: 201 }))
+  await screen.findByRole('link', { name: /Maria Exemplo/ })
+  expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1)
+})
+
+test('sessão encerrada ao salvar volta para a entrada', async () => {
+  openApp('/clientes/novo', { ...session, 'POST /api/contacts': loggedOut })
+  await userEvent.type(await screen.findByLabelText('Nome'), 'Maria Exemplo')
+  await userEvent.type(screen.getByLabelText('Telefone'), '88 99999-0001')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+  expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
+})
+
+test('editar só a origem não reenvia nome nem telefone', async () => {
+  const { requests } = openApp(`/clientes/${maria.id}`, {
+    ...session,
+    [`GET /api/contacts/${maria.id}`]: () => detail(maria),
+    [`PATCH /api/contacts/${maria.id}`]: () => Response.json(maria),
+    'GET /api/contacts': () => page([maria]),
+  })
+  const source = await screen.findByLabelText('Origem')
+
+  await userEvent.clear(source)
+  await userEvent.type(source, 'Instagram')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+  await screen.findByRole('link', { name: /Maria Exemplo/ })
+  const patch = requests.find((request) => request.method === 'PATCH')!
+  expect(await patch.json()).toEqual({ source: 'Instagram' })
 })

@@ -14,23 +14,26 @@ export function ContactListPage() {
   const stage = stages.find((name) => name === params.get('etapa'))
   const [text, setText] = useState(search)
   const [appliedSearch, setAppliedSearch] = useState(search)
+  const [sentSearch, setSentSearch] = useState<string>()
   const list = useContactList({ search: search || undefined, stage })
   const contacts = list.data?.pages.flatMap((page) => page.items) ?? []
 
   if (search !== appliedSearch) {
     setAppliedSearch(search)
-    // Tocar em "Clientes" na barra tira os filtros do endereço, e o campo acompanha.
-    if (!search) setText('')
+    // O endereço também muda pela barra do app e pelo voltar do navegador, e o campo acompanha.
+    // Só não acompanha a busca enviada daqui, para não apagar o que foi digitado nesse meio-tempo.
+    if (search !== sentSearch) setText(search)
+    setSentSearch(undefined)
   }
 
   // Busca só depois de uma pausa, para não fazer um pedido a cada letra.
   useEffect(() => {
     const value = text.trim()
     if (value === search) return
-    const timer = window.setTimeout(
-      () => setParams((current) => withFilter(current, 'busca', value), { replace: true }),
-      typingPause,
-    )
+    const timer = window.setTimeout(() => {
+      setSentSearch(value)
+      setParams((current) => withFilter(current, 'busca', value), { replace: true })
+    }, typingPause)
     return () => window.clearTimeout(timer)
   }, [text, search, setParams])
 
