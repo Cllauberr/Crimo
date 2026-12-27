@@ -40,6 +40,24 @@ Para criar o seu usuário, com a API parada, rode e responda às perguntas:
 dotnet run --project src/Crimo.Api -- criar-corretor
 ```
 
+### Conversar como um cliente fictício
+
+Nenhuma mensagem sai do computador: o WhatsApp é simulado. Só na primeira vez, na pasta `api`, invente um segredo, que assina as mensagens recebidas:
+
+```
+dotnet user-secrets set "WhatsApp:AppSecret" "<um texto qualquer>" --project src/Crimo.Api
+```
+
+Com a API rodando em outro terminal, comece a conversa e responda às perguntas. O cliente e as mensagens aparecem no sistema:
+
+```
+dotnet run --no-build --project src/Crimo.Api -- simular-cliente
+```
+
+Sem `WhatsApp:AppSecret`, a API recusa com 401 toda mensagem recebida. O `WhatsApp:VerifyToken` só será usado para registrar o endereço na Meta. Lá, ligue o número ao corretor antes de ativar o recebimento: mensagem para número desconhecido não é guardada.
+
+### Rodar os testes
+
 Os testes usam só o banco `crimo_test`. Para rodar, ainda na pasta `api`:
 
 ```

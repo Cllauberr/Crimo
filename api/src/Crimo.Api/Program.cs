@@ -39,6 +39,12 @@ if (args is [CreateBrokerCommand.Name])
     return await CreateBrokerCommand.RunAsync(app.Services, Console.In, Console.Out);
 }
 
+if (args is [SimulateContactCommand.Name])
+{
+    using var api = new HttpClient { BaseAddress = new Uri("http://localhost:5080") };
+    return await SimulateContactCommand.RunAsync(app.Services, api, Console.In, Console.Out);
+}
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRateLimiter();
