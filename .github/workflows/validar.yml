@@ -1,0 +1,73 @@
+name: Validar
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: crimo_app
+          POSTGRES_PASSWORD: somente-teste
+          POSTGRES_DB: crimo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crimo_app -d crimo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__CrimoTest: Host=localhost;Database=crimo_test;Username=crimo_app;Password=somente-teste
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: api/global.json
+      - run: dotnet build Crimo.slnx
+      - run: dotnet format Crimo.slnx --verify-no-changes --no-restore
+      - run: dotnet test --solution Crimo.slnx --no-build
+
+  web:
+    name: Tela
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  senhas:
+    name: Busca de senhas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
