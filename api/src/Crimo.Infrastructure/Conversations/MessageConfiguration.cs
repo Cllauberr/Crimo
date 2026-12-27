@@ -8,7 +8,7 @@ internal class MessageConfiguration : IEntityTypeConfiguration<Message>
 {
     public void Configure(EntityTypeBuilder<Message> builder)
     {
-        // Texto e identificador sem limite: recusar um deles faria o WhatsApp reenviar o lote por dias.
+        // Texto sem limite: recusar uma mensagem faria o WhatsApp reenviar o lote por dias.
         builder.ToTable("message");
         builder.Property(message => message.Id).ValueGeneratedNever();
         builder.Property(message => message.Author).HasConversion<string>().HasMaxLength(20);
