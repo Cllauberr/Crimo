@@ -20,3 +20,7 @@ dist/
 .env.*
 !.env.example
 appsettings.Local.json
+
+# Automação de testes
+test-results/
+playwright-report/

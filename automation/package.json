@@ -1,0 +1,23 @@
+{
+  "name": "crimo-automation",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build:app": "dotnet build ../api/Crimo.slnx && npm --prefix ../web run build",
+    "test": "npm run build:app && playwright test",
+    "test:only": "playwright test",
+    "types": "tsc",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
+  }
+}
