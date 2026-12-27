@@ -11,12 +11,13 @@ export type ContactFields = { name: string; phone: string; source: string }
 
 type ContactFormProps = {
   contact?: Contact
+  cancelTo: string
   error: Error | null
   isSaving: boolean
   onSave: (fields: ContactFields) => void
 }
 
-export function ContactForm({ contact, error, isSaving, onSave }: ContactFormProps) {
+export function ContactForm({ contact, cancelTo, error, isSaving, onSave }: ContactFormProps) {
   const fields = error ? describeError(error).fields : {}
   const existingId = error instanceof ApiError ? error.contactId : undefined
 
@@ -79,7 +80,7 @@ export function ContactForm({ contact, error, isSaving, onSave }: ContactFormPro
         <button type="submit" disabled={isSaving} className={primaryButton}>
           {isSaving ? 'Salvando…' : 'Salvar'}
         </button>
-        <Link to="/clientes" className={secondaryButton}>
+        <Link to={cancelTo} className={secondaryButton}>
           Cancelar
         </Link>
       </div>

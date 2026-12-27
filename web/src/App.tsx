@@ -3,6 +3,7 @@ import { LoginPage } from './auth/LoginPage'
 import { RequireSession } from './auth/RequireSession'
 import { ContactListPage } from './contacts/ContactListPage'
 import { ContactPage } from './contacts/ContactPage'
+import { EditContactPage } from './contacts/EditContactPage'
 import { NewContactPage } from './contacts/NewContactPage'
 import { AppLayout } from './layout/AppLayout'
 import { TodayPage } from './today/TodayPage'
@@ -17,6 +18,7 @@ export function App() {
           <Route path="/clientes" element={<ContactListPage />} />
           <Route path="/clientes/novo" element={<NewContactPage />} />
           <Route path="/clientes/:contactId" element={<ContactPage />} />
+          <Route path="/clientes/:contactId/editar" element={<EditContactPage />} />
           <Route path="*" element={<Navigate to="/hoje" replace />} />
         </Route>
       </Route>

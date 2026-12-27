@@ -9,9 +9,10 @@ import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
 import type { Stage } from './stages'
 
-export type Contact = components['schemas']['Contact']
-type ContactCreate = components['schemas']['ContactCreate']
-type ContactUpdate = components['schemas']['ContactUpdate']
+type Schemas = components['schemas']
+
+export type Contact = Schemas['Contact']
+export type NextAction = Schemas['NextAction']
 export type ContactFilter = { search?: string; stage?: Stage }
 
 export function useContactList(filter: ContactFilter) {
@@ -32,36 +33,63 @@ export function useContactList(filter: ContactFilter) {
   })
 }
 
-export function useContact(contactId: string) {
+export function useContactDetail(contactId: string) {
   return useQuery({
     queryKey: ['contacts', 'detail', contactId],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET('/api/contacts/{contactId}', {
-        params: { path: { contactId } },
-        signal,
-      })
-      if (!data) throw new ApiError(error, response.status)
-      return data.contact
-    },
-    // O formulário parte sempre do cadastro atual, e nada o troca durante a digitação.
+    queryFn: ({ signal }) => fetchDetail(contactId, signal),
+  })
+}
+
+/** O formulário parte sempre do cadastro atual, e nada o troca durante a digitação. */
+export function useContactForEdit(contactId: string) {
+  return useQuery({
+    queryKey: ['contacts', 'edit', contactId],
+    queryFn: async ({ signal }) => (await fetchDetail(contactId, signal)).contact,
     gcTime: 0,
     staleTime: Infinity,
   })
 }
 
+async function fetchDetail(contactId: string, signal: AbortSignal) {
+  const { data, error, response } = await api.GET('/api/contacts/{contactId}', {
+    params: { path: { contactId } },
+    signal,
+  })
+  if (!data) throw new ApiError(error, response.status)
+  return data
+}
+
 export function useCreateContact() {
-  return useSave((body: ContactCreate) => api.POST('/api/contacts', { body }))
+  return useSave((body: Schemas['ContactCreate']) => api.POST('/api/contacts', { body }))
 }
 
 export function useUpdateContact(contactId: string) {
-  return useSave((body: ContactUpdate) =>
+  return useSave((body: Schemas['ContactUpdate']) =>
     api.PATCH('/api/contacts/{contactId}', { params: { path: { contactId } }, body }),
   )
 }
 
-type SaveResponse = { data?: Contact; error?: unknown; response: Response }
+export function useChangeStage(contactId: string) {
+  return useSave((body: Schemas['StageChange']) =>
+    api.PUT('/api/contacts/{contactId}/stage', { params: { path: { contactId } }, body }),
+  )
+}
 
-function useSave<Body>(send: (body: Body) => Promise<SaveResponse>) {
+export function useCreateNextAction(contactId: string) {
+  return useSave((body: Schemas['NextActionCreate']) =>
+    api.POST('/api/contacts/{contactId}/next-actions', { params: { path: { contactId } }, body }),
+  )
+}
+
+export function useUpdateNextAction() {
+  return useSave(({ id, ...body }: Schemas['NextActionUpdate'] & { id: string }) =>
+    api.PATCH('/api/next-actions/{actionId}', { params: { path: { actionId: id } }, body }),
+  )
+}
+
+type SaveResponse<Saved> = { data?: Saved; error?: unknown; response: Response }
+
+function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>) {
   const queryClient = useQueryClient()
 
   return useMutation({
@@ -70,6 +98,11 @@ function useSave<Body>(send: (body: Body) => Promise<SaveResponse>) {
       if (!data) throw new ApiError(error, response.status)
       return data
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
+    // Esperar a atualização mantém os botões travados até a tela mostrar o resultado.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
+        queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
+      ]),
   })
 }
