@@ -47,6 +47,17 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             .ThenBy(action => action.DueAt)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<DueAction>> ListDueActionsAsync(
+        Guid brokerId, DateTimeOffset before, CancellationToken cancellationToken) =>
+        await (
+            from action in context.NextActions
+            join contact in context.Contacts on action.ContactId equals contact.Id
+            where contact.BrokerId == brokerId && action.Status == NextActionStatus.Pending && action.DueAt < before
+            orderby action.DueAt, action.Id
+            select new DueAction(contact, action))
+        .AsNoTracking()
+        .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Contact>> ListAsync(
         Guid brokerId, ContactFilter filter, int count, CancellationToken cancellationToken)
     {

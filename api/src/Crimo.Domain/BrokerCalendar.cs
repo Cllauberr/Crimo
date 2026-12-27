@@ -12,6 +12,9 @@ public static class BrokerCalendar
 
     public static DateTimeOffset TomorrowMorning(DateTimeOffset now) => ToUtc(DayOf(now).AddDays(1), StartOfWork);
 
+    /// <summary>O instante em que o dia de hoje acaba.</summary>
+    public static DateTimeOffset EndOfToday(DateTimeOffset now) => ToUtc(DayOf(now).AddDays(1), TimeOnly.MinValue);
+
     private static DateTimeOffset ToUtc(DateOnly day, TimeOnly time) =>
         new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(time), Fortaleza));
 }

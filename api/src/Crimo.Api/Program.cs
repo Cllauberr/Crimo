@@ -42,6 +42,7 @@ app.MapHealthChecks("/health").AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapContactEndpoints();
 app.MapNextActionEndpoints();
+app.MapDayEndpoints();
 
 await app.RunAsync();
 return 0;
