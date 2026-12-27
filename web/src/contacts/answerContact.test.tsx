@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
@@ -86,6 +86,24 @@ test('responder envia o texto, assume a conversa e limpa o campo', async () => {
   expect(field()).toHaveValue('')
   expect(field()).toHaveFocus()
   expect(field()).not.toHaveAccessibleDescription()
+})
+
+test('dois toques no mesmo instante enviam uma vez só, e dá para enviar outra depois', async () => {
+  const { requests } = await openContact(brokerInControl)
+  const posts = () => requests.filter((request) => request.method === 'POST')
+  await userEvent.type(field(), 'Oi!')
+
+  act(() => {
+    button('Enviar').click()
+    button('Enviar').click()
+  })
+  await waitFor(() => expect(field()).toHaveValue(''))
+  expect(posts()).toHaveLength(1)
+
+  await waitFor(() => expect(button('Enviar')).toBeEnabled())
+  await userEvent.type(field(), 'Outra')
+  await userEvent.click(button('Enviar'))
+  await waitFor(() => expect(posts()).toHaveLength(2))
 })
 
 test('envio recusado mantém o texto e explica o motivo', async () => {

@@ -12,15 +12,22 @@ export function MessageForm({ contactId, conversation }: MessageFormProps) {
   const send = useSendMessage(contactId)
   const [body, setBody] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
+  const isBusy = useRef(false)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // O botão só trava no desenho seguinte; dois toques rápidos enviariam a mensagem duas vezes.
+    if (isBusy.current) return
+    isBusy.current = true
     send.mutate(
       { body },
       {
         onSuccess: () => {
           setBody('')
           field.current?.focus()
+        },
+        onSettled: () => {
+          isBusy.current = false
         },
       },
     )
