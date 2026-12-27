@@ -149,6 +149,9 @@ public class ContactTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
     [InlineData("joao", "João Exemplo")]
     [InlineData("MÁRIA", "Maria Exemplo")]
     [InlineData("99999-0002", "João Exemplo")]
+    [InlineData("8899990002", "João Exemplo")]
+    [InlineData("+55 88 9999-0002", "João Exemplo")]
+    [InlineData("088999990002", "João Exemplo")]
     [InlineData("%")]
     [InlineData("0")]
     public async Task Search_ignores_accents_and_finds_by_phone(string search, params string[] expected)
@@ -174,16 +177,27 @@ public class ContactTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
         var names = new List<string>();
         string? cursor = null;
 
-        do
+        for (var pages = 0; pages == 0 || (cursor is not null && pages < 5); pages++)
         {
             var page = await client.GetFromJsonAsync<JsonElement>(
                 $"{Route}?limit=2{(cursor is null ? "" : $"&cursor={cursor}")}", CancellationToken);
             names.AddRange(ReadNames(page));
             cursor = page.GetProperty("nextCursor").GetString();
         }
-        while (cursor is not null);
 
         Assert.Equal(["Cliente 5", "Cliente 4", "Cliente 3", "Cliente 2", "Cliente 1"], names);
+    }
+
+    [Fact]
+    public async Task Search_uses_the_name_after_the_edit()
+    {
+        using var client = await LogInAsync();
+        var id = await CreateAsync(client, "Maria Exemplo", "88999990001");
+
+        using var response = await client.PatchAsJsonAsync($"{Route}/{id}", new { name = "Júlia Exemplo" }, CancellationToken);
+
+        Assert.Equal(["Júlia Exemplo"], await ListNamesAsync(client, "?search=julia"));
+        Assert.Empty(await ListNamesAsync(client, "?search=maria"));
     }
 
     [Theory]

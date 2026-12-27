@@ -38,8 +38,13 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             var digits = string.Concat(filter.Search.Where(char.IsAsciiDigit));
             var searchPhone = digits.Length >= MinimumPhoneDigits;
 
+            // Um número completo é encontrado mesmo escrito de outro jeito, como no cadastro.
+            var fullPhone = PhoneNumber.TryParse(filter.Search, out var phone) ? phone.Value : null;
+
             query = query.Where(contact =>
-                contact.SearchName!.Contains(name) || (searchPhone && contact.Phone.Contains(digits)));
+                contact.SearchName!.Contains(name)
+                || (searchPhone && contact.Phone.Contains(digits))
+                || contact.Phone == fullPhone);
         }
 
         if (filter.After is { } after)
