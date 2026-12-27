@@ -1,0 +1,338 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Crimo.Application.Conversations;
+using Crimo.Application.Jobs;
+using Crimo.Application.Reactivation;
+using Crimo.Domain;
+using Crimo.Domain.Audit;
+using Crimo.Domain.Contacts;
+using Crimo.Domain.Conversations;
+using Crimo.Domain.Reactivation;
+using Crimo.Infrastructure.Jobs;
+using Crimo.IntegrationTests.Auth;
+using Crimo.IntegrationTests.Conversations;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Crimo.IntegrationTests.Reactivation;
+
+/// <summary>Lote de retomada que o corretor inicia (RF-012, RN-004, RN-005, RN-019, MC-09 e MC-10).</summary>
+public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(factory)
+{
+    private const string Route = "/api/reactivation/batches";
+
+    private int _phones = 100;
+
+    [Fact]
+    public async Task MC09_Each_contact_of_the_batch_receives_the_template_once()
+    {
+        await GoToMorningAsync();
+        var contacts = await AddAsync(3);
+        contacts.Add(await AddOneAsync(contact => contact.MoveTo(Stage.Lost, "Sem renda", AuditActor.Broker, Clock.GetUtcNow())));
+        using var client = await LogInAsync();
+
+        await StartAsync(client, contacts);
+
+        Assert.Empty(Gateway.Sent);
+        Assert.Equal("Sending", (await LatestAsync(client)).GetProperty("status").GetString());
+        Assert.Empty(await CandidatesAsync(client));
+        var times = (await JobsAsync(ReactivationJob.Type)).Select(job => job.RunAt).Order().ToList();
+        Assert.Equal(Enumerable.Range(0, 4).Select(minute => Clock.GetUtcNow().AddMinutes(minute)), times);
+
+        await RunBatchAsync();
+        await RunBatchAsync();
+
+        Assert.Equal(4, Gateway.Sent.Count);
+        Assert.All(Gateway.Sent, sent => Assert.Equal($"modelo {MessageTemplate.Reactivation}", sent.Text));
+        Assert.Equal(contacts.Select(contact => contact.Phone).Order(), Gateway.Sent.Select(sent => sent.Recipient.Phone).Order());
+        var batch = await LatestAsync(client);
+        Assert.Equal("Finished", batch.GetProperty("status").GetString());
+        Assert.All(Items(batch), item => Assert.Equal("Sent", item.Status));
+        Assert.Empty(await CandidatesAsync(client));
+    }
+
+    [Theory]
+    [InlineData("sem aceite", "Falta registrar o aceite.")]
+    [InlineData("conversou há pouco", "Há cliente que não está mais na lista de antigos.")]
+    [InlineData("de outro corretor", "Há cliente que não está mais na lista de antigos.")]
+    public async Task MC10_One_contact_who_can_not_receive_stops_the_whole_batch(string problem, string reason)
+    {
+        var good = await AddOneAsync();
+        var other = await TestBroker.CreateAsync(Factory.Services);
+        var bad = problem switch
+        {
+            "sem aceite" => await AddOneAsync(hasConsent: false),
+            "de outro corretor" => await AddOneAsync(brokerId: other.Id),
+            _ => await AddOneAsync(contact => contact.RegisterMessage(Clock.GetUtcNow())),
+        };
+        using var client = await LogInAsync();
+
+        using var response = await PostAsync(client, [good.Id, bad.Id]);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(reason, body.GetProperty("detail").GetString());
+        Assert.Equal(bad.Id, Assert.Single(body.GetProperty("contactIds").EnumerateArray()).GetGuid());
+        Assert.Empty(await JobsAsync(ReactivationJob.Type));
+        using var latest = await client.GetAsync($"{Route}/latest", CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, latest.StatusCode);
+    }
+
+    [Fact]
+    public async Task Without_an_approved_template_the_batch_does_not_start()
+    {
+        Gateway.Templates.Clear();
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+
+        using var response = await PostAsync(client, [contact.Id]);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(21)]
+    public async Task Batch_is_never_empty_nor_large(int size)
+    {
+        using var client = await LogInAsync();
+
+        using var response = await PostAsync(client, [.. Enumerable.Range(0, size).Select(_ => Guid.NewGuid())]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Two_taps_start_a_single_batch()
+    {
+        var contacts = await AddAsync(3);
+        using var client = await LogInAsync();
+        Guid[] ids = [.. contacts.Select(contact => contact.Id)];
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PostAsync(client, ids)));
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Accepted);
+        Assert.Equal(3, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        Assert.Equal(3, (await JobsAsync(ReactivationJob.Type)).Count);
+    }
+
+    [Fact]
+    public async Task Refusals_interrupt_the_rest_of_the_batch()
+    {
+        await GoToMorningAsync();
+        var contacts = await AddAsync(4);
+        using var client = await LogInAsync();
+        await StartAsync(client, contacts);
+        var jobs = await JobsAsync(ReactivationJob.Type);
+        await RunAsync(jobs[0]);
+        await RunAsync(jobs[1]);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        await RefuseAsync(contacts[0].Id);
+        await RunAsync(jobs[2]);
+        await RefuseAsync(contacts[1].Id);
+
+        await RunAsync(jobs[3]);
+        await DeliverAsync();
+
+        var batch = await LatestAsync(client);
+        Assert.Equal("Interrupted", batch.GetProperty("status").GetString());
+        Assert.Contains("O lote parou", Assert.Single(Items(batch), item => item.Reason?.StartsWith("O lote", StringComparison.Ordinal) == true).Reason);
+        Assert.DoesNotContain(Gateway.Sent, sent => sent.Recipient.Phone == contacts[0].Phone || sent.Recipient.Phone == contacts[1].Phone);
+    }
+
+    [Theory]
+    [InlineData("recusou", "O cliente pediu para não receber mensagens.")]
+    [InlineData("comprou", "O cliente está em Venda concluída.")]
+    [InlineData("voltou a conversar", "Já voltou a conversar.")]
+    [InlineData("IA desligada", "A IA está desligada.")]
+    [InlineData("sem modelo", "Falta um modelo aprovado pelo WhatsApp.")]
+    [InlineData("falhou", "O sistema falhou.")]
+    public async Task Situation_is_checked_again_when_the_turn_comes(string problem, string reason)
+    {
+        await GoToMorningAsync();
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+        await StartAsync(client, [contact]);
+        Clock.Advance(TimeSpan.FromSeconds(5));
+        await ChangeAsync(problem, contact.Id);
+
+        await RunAsync(Assert.Single(await JobsAsync(ReactivationJob.Type)), giveUp: problem == "falhou");
+        await DeliverAsync();
+
+        Assert.Empty(Gateway.Sent);
+        var item = Assert.Single(Items(await LatestAsync(client)));
+        Assert.Equal(("NotSent", reason), (item.Status, item.Reason));
+    }
+
+    [Fact]
+    public async Task Batch_started_at_night_leaves_in_the_morning()
+    {
+        await GoToMorningAsync();
+        Clock.Advance(TimeSpan.FromHours(14));
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+
+        await StartAsync(client, [contact]);
+        var job = Assert.Single(await JobsAsync(ReactivationJob.Type));
+        await RunAsync(job);
+
+        Assert.Empty(Gateway.Sent);
+        var opening = BrokerCalendar.NextSendingTime(Clock.GetUtcNow());
+        Assert.All(await JobsAsync(ReactivationJob.Type), item => Assert.Equal(opening, item.RunAt));
+
+        Clock.Advance(opening - Clock.GetUtcNow());
+        await RunBatchAsync();
+
+        Assert.Single(Gateway.Sent);
+    }
+
+    [Fact]
+    public async Task Message_that_WhatsApp_refuses_is_shown_as_not_sent()
+    {
+        await GoToMorningAsync();
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+        await StartAsync(client, [contact]);
+        await RunAsync(Assert.Single(await JobsAsync(ReactivationJob.Type)));
+        Assert.Equal("Waiting", Assert.Single(Items(await LatestAsync(client))).Status);
+
+        await DeliverAsync(giveUp: true);
+
+        Assert.Equal(("NotSent", "A mensagem não saiu."), Assert.Single(Items(await LatestAsync(client))));
+    }
+
+    private Task<HttpClient> LogInAsync() => Broker.OpenSessionAsync(Factory.CreateClient());
+
+    /// <summary>Amanhã às 9 horas, dentro do horário de envio.</summary>
+    private Task GoToMorningAsync()
+    {
+        Clock.Advance(BrokerCalendar.TomorrowMorning(Clock.GetUtcNow()) - Clock.GetUtcNow());
+        return Task.CompletedTask;
+    }
+
+    private async Task<List<Contact>> AddAsync(int count)
+    {
+        var contacts = new List<Contact>();
+
+        for (var number = 0; number < count; number++)
+        {
+            contacts.Add(await AddOneAsync());
+        }
+
+        return contacts;
+    }
+
+    /// <summary>Cliente que conversou há sete meses.</summary>
+    private async Task<Contact> AddOneAsync(Action<Contact>? change = null, bool hasConsent = true, Guid? brokerId = null)
+    {
+        var longAgo = Clock.GetUtcNow().AddMonths(-7);
+        Assert.True(PhoneNumber.TryParse($"8899999{++_phones:0000}", out var phone));
+        var contact = Contact.Create(brokerId ?? Broker.Id, "Maria Exemplo", phone, null, longAgo);
+        contact.RegisterMessage(longAgo);
+
+        if (hasConsent)
+        {
+            contact.RegisterConsent(ConsentStatus.Granted, "Teste", longAgo);
+        }
+
+        change?.Invoke(contact);
+        await using var context = TestDatabase.CreateContext();
+        context.Add(contact);
+        await context.SaveChangesAsync(CancellationToken);
+        return contact;
+    }
+
+    private Task RefuseAsync(Guid contactId) => ChangeAsync("recusou", contactId);
+
+    private async Task ChangeAsync(string problem, Guid contactId)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var contact = await context.Contacts.SingleAsync(item => item.Id == contactId, CancellationToken);
+
+        switch (problem)
+        {
+            case "recusou":
+                contact.RegisterConsent(ConsentStatus.Revoked, "Teste", Clock.GetUtcNow());
+                break;
+            case "comprou":
+                contact.MoveTo(Stage.Won, null, AuditActor.Broker, Clock.GetUtcNow());
+                break;
+            case "voltou a conversar":
+                contact.RegisterMessage(Clock.GetUtcNow());
+                break;
+            case "IA desligada":
+                context.Add(new AiSettings { BrokerId = Broker.Id, IsEnabled = false });
+                break;
+            case "sem modelo":
+                Gateway.Templates.Clear();
+                break;
+        }
+
+        await context.SaveChangesAsync(CancellationToken);
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(HttpClient client, Guid[] contactIds) =>
+        client.PostAsJsonAsync(Route, new { contactIds }, CancellationToken);
+
+    private static async Task StartAsync(HttpClient client, List<Contact> contacts)
+    {
+        using var response = await PostAsync(client, [.. contacts.Select(contact => contact.Id)]);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+    }
+
+    private static Task<JsonElement> LatestAsync(HttpClient client) =>
+        client.GetFromJsonAsync<JsonElement>($"{Route}/latest", CancellationToken);
+
+    private static List<(string? Status, string? Reason)> Items(JsonElement batch) =>
+        [.. batch.GetProperty("items").EnumerateArray().Select(item =>
+            (item.GetProperty("status").GetString(), item.GetProperty("reason").GetString()))];
+
+    private static async Task<List<JsonElement>> CandidatesAsync(HttpClient client) =>
+        [.. (await client.GetFromJsonAsync<JsonElement>("/api/reactivation/candidates", CancellationToken))
+            .GetProperty("items").EnumerateArray()];
+
+    private async Task RunBatchAsync()
+    {
+        foreach (var job in await JobsAsync(ReactivationJob.Type))
+        {
+            await RunAsync(job);
+        }
+
+        await DeliverAsync();
+    }
+
+    private async Task DeliverAsync(bool giveUp = false)
+    {
+        foreach (var job in await JobsAsync(SendTemplateJob.Type))
+        {
+            await RunAsync(job, giveUp);
+        }
+    }
+
+    private async Task RunAsync(Job job, bool giveUp = false)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetServices<IJobHandler>().Single(handler => handler.Type == job.Type);
+        var payload = JsonSerializer.Deserialize<JsonElement>(job.Payload);
+        await (giveUp ? handler.GiveUpAsync(payload, CancellationToken) : handler.HandleAsync(payload, CancellationToken));
+    }
+
+    /// <summary>Só os trabalhos dos clientes deste corretor, na ordem em que devem rodar.</summary>
+    private async Task<List<Job>> JobsAsync(string type)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var ids = type == ReactivationJob.Type
+            ? await context.ReactivationItems
+                .Where(item => context.Contacts.Any(c => c.Id == item.ContactId && c.BrokerId == Broker.Id))
+                .Select(item => item.Id).ToListAsync(CancellationToken)
+            : await context.Conversations
+                .Where(item => context.Contacts.Any(c => c.Id == item.ContactId && c.BrokerId == Broker.Id))
+                .Select(item => item.Id).ToListAsync(CancellationToken);
+        var jobs = await context.Jobs.Where(job => job.Type == type).ToListAsync(CancellationToken);
+        return [.. jobs
+            .Where(job => ids.Any(id => job.Payload.Contains(id.ToString(), StringComparison.Ordinal)))
+            .OrderBy(job => job.RunAt)];
+    }
+}
