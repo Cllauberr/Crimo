@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Crimo.Application.Assistant;
@@ -149,9 +150,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         await RunAsync(second);
 
         Assert.Contains("assistente virtual", Assert.Single(_gateway.Sent).Text);
-        Assert.Single(_assistant.Requests);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(first));
-        Assert.Equal(AiRunOutcome.HandedOff, await OutcomeAsync(first));
+        Assert.Equal([AiRunOutcome.HandedOff, AiRunOutcome.ReadOnly], await OutcomesAsync(first));
         var handoff = await HandoffAsync(first);
         Assert.Equal((HandoffReason.RequestedHuman, "Pediu para falar com o corretor."), (handoff.Reason, handoff.Summary));
     }
@@ -273,6 +273,109 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         Assert.Equal(HandoffReason.RequestedHuman, handoff.Reason);
         Assert.Contains("áudio", handoff.Summary);
         Assert.Contains("Pediu para falar com o corretor", handoff.Summary);
+    }
+
+    [Fact]
+    public async Task Facts_are_kept_once_with_the_message_they_came_from()
+    {
+        var first = await ReceiveAsync("aqui em crateus msm, uns 6 meses. trabalho por conta propria, tiro uns 3 mil, tenho um fgts antigo mas nem sei qnto");
+        await RunAsync(first);
+        await RunAsync(await ReceiveAsync("é aqui em crateus"));
+
+        Assert.Equal(
+            [
+                (FactKind.Region, "Crateús", first.MessageId),
+                (FactKind.PurchaseTimeframe, "Cerca de 6 meses", first.MessageId),
+                (FactKind.DeclaredIncome, "Cerca de R$ 3.000", first.MessageId),
+                (FactKind.IncomeType, "Autônomo", first.MessageId),
+                (FactKind.Fgts, "Tem, sem saber o valor", first.MessageId),
+            ],
+            await FactsAsync(first));
+        Assert.Contains(new KnownFact(FactKind.Region, "Crateús"), _assistant.Requests.Last().KnownFacts);
+    }
+
+    [Fact]
+    public async Task Fact_without_a_message_of_the_contact_is_dropped()
+    {
+        await RunAsync(await ReceiveAsync("oi"));
+        var job = await ReceiveAsync("tudo bem?");
+        _assistant.Reply = request => new AssistantReply
+        {
+            Text = "Tudo!",
+            Facts =
+            [
+                new ExtractedFact(FactKind.Region, "Inventada", Guid.NewGuid()),
+                new ExtractedFact(FactKind.Interest, "Dito pela IA", request.History.First(item => item.Author == MessageAuthor.Ai).Id),
+                new ExtractedFact(FactKind.PropertyType, " ", job.MessageId),
+                new ExtractedFact((FactKind)99, "Tipo inexistente", job.MessageId),
+            ],
+        };
+
+        await RunAsync(job);
+
+        Assert.Empty(await FactsAsync(job));
+    }
+
+    [Theory]
+    [InlineData(ConversationControl.Broker)]
+    [InlineData(ConversationControl.WaitingBroker)]
+    public async Task MC16_While_the_broker_is_in_control_the_AI_only_reads(ConversationControl control)
+    {
+        var job = await ReceiveAsync("pago aluguel, vc faz por 90?");
+        await GiveControlAsync(job, control);
+
+        await RunAsync(job);
+
+        Assert.Empty(_gateway.Sent);
+        Assert.Single(await MessagesAsync(job));
+        Assert.Equal((FactKind.PaysRent, "Sim", job.MessageId), Assert.Single(await FactsAsync(job)));
+        Assert.Equal(control, await ControlAsync(job));
+        Assert.Equal(AiRunOutcome.ReadOnly, await OutcomeAsync(job));
+    }
+
+    [Fact]
+    public async Task Request_to_stop_is_registered_even_with_the_broker_in_control()
+    {
+        var job = await ReceiveAsync("para de me mandar msg por favor");
+        await GiveControlAsync(job, ConversationControl.Broker);
+
+        await RunAsync(job);
+
+        Assert.Empty(_gateway.Sent);
+        await using var context = TestDatabase.CreateContext();
+        var conversation = await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken);
+        Assert.Equal(
+            ConsentStatus.Revoked, (await context.Contacts.SingleAsync(item => item.Id == conversation.ContactId, CancellationToken)).Consent);
+        Assert.Equal(ConversationControl.Broker, conversation.Control);
+    }
+
+    [Fact]
+    public async Task Broker_corrects_a_fact_and_the_AI_does_not_change_it()
+    {
+        var job = await ReceiveAsync("aqui em crateus");
+        await RunAsync(job);
+        using var client = await _broker.OpenSessionAsync(_factory.CreateClient());
+        using var other = await (await TestBroker.CreateAsync(_factory.Services)).OpenSessionAsync(_factory.CreateClient());
+        var contacts = await client.GetFromJsonAsync<JsonElement>("/api/contacts", CancellationToken);
+        var route = $"/api/contacts/{contacts.GetProperty("items")[0].GetProperty("id").GetGuid()}";
+        async Task<string[]> ListAsync() => [.. (await client.GetFromJsonAsync<JsonElement>(route, CancellationToken))
+            .GetProperty("facts").EnumerateArray()
+            .Select(fact => $"{fact.GetProperty("value").GetString()} {fact.GetProperty("status").GetString()}")];
+        var detail = await client.GetFromJsonAsync<JsonElement>(route, CancellationToken);
+        var factRoute = $"{route}/facts/{detail.GetProperty("facts")[0].GetProperty("id").GetGuid()}";
+
+        using var stolen = await other.PatchAsJsonAsync(factRoute, new { value = "Sobral" }, CancellationToken);
+        using var blank = await client.PatchAsJsonAsync(factRoute, new { value = " " }, CancellationToken);
+        using var unknown = await client.PatchAsJsonAsync($"{route}/facts/{Guid.NewGuid()}", new { value = "Sobral" }, CancellationToken);
+        Assert.Equal(["Crateús Declared"], await ListAsync());
+        using var corrected = await client.PatchAsJsonAsync(factRoute, new { value = "Novo Oriente" }, CancellationToken);
+        using var late = await client.PatchAsJsonAsync(factRoute, new { value = "Sobral" }, CancellationToken);
+        await RunAsync(await ReceiveAsync("aqui em crateus"));
+
+        Assert.Equal(
+            [HttpStatusCode.NotFound, HttpStatusCode.BadRequest, HttpStatusCode.NotFound, HttpStatusCode.OK, HttpStatusCode.Conflict],
+            new[] { stolen, blank, unknown, corrected, late }.Select(response => response.StatusCode));
+        Assert.Equal(["Novo Oriente Confirmed", "Crateús Conflict"], await ListAsync());
     }
 
     [Fact]
@@ -499,10 +602,22 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         return await context.Handoffs.SingleAsync(handoff => handoff.ConversationId == job.ConversationId, CancellationToken);
     }
 
-    private static async Task<AiRunOutcome> OutcomeAsync(AnswerConversationJob job)
+    private static async Task<AiRunOutcome> OutcomeAsync(AnswerConversationJob job) =>
+        Assert.Single(await OutcomesAsync(job));
+
+    private static async Task<List<AiRunOutcome>> OutcomesAsync(AnswerConversationJob job)
     {
         await using var context = TestDatabase.CreateContext();
-        return (await context.AiRuns.SingleAsync(run => run.ConversationId == job.ConversationId, CancellationToken)).Outcome;
+        return await context.AiRuns.Where(run => run.ConversationId == job.ConversationId)
+            .OrderBy(run => run.CreatedAt).Select(run => run.Outcome).ToListAsync(CancellationToken);
+    }
+
+    private async Task<List<(FactKind Kind, string Value, Guid? MessageId)>> FactsAsync(AnswerConversationJob job)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var contactId = (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).ContactId;
+        var facts = await context.ContactFacts.Where(fact => fact.ContactId == contactId).ToListAsync(CancellationToken);
+        return [.. facts.OrderBy(fact => fact.Kind).Select(fact => (fact.Kind, fact.Value, fact.SourceMessageId))];
     }
 
     private static async Task<List<Message>> MessagesAsync(AnswerConversationJob job)

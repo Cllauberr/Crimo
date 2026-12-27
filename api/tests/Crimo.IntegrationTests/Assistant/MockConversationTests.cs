@@ -38,6 +38,15 @@ public partial class MockConversationTests(CrimoApiFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Known_answers_are_not_asked_again()
+    {
+        var reply = await ReplyAsync(History("C: to querendo comprar uma casa"), new KnownFact(FactKind.Region, "Crateús"));
+
+        Assert.DoesNotContain("região", reply.Text);
+        Assert.Contains("quando", reply.Text);
+    }
+
+    [Fact]
     public async Task MC02_Several_answers_in_one_message()
     {
         var reply = await ReplyAsync(History(
@@ -147,22 +156,18 @@ public partial class MockConversationTests(CrimoApiFactory factory) : IClassFixt
         Assert.Null(reply.Handoff);
     }
 
-    private Task<AssistantReply> ReplyAsync(IReadOnlyList<Message> history) =>
+    private Task<AssistantReply> ReplyAsync(
+        IReadOnlyList<AssistantMessage> history, params KnownFact[] knownFacts) =>
         factory.Services.GetRequiredService<IAssistant>().ReplyAsync(
-            new AssistantRequest(BrokerCalendar.DayOf(Now), history, [Residencial], []), TestContext.Current.CancellationToken);
+            new AssistantRequest(BrokerCalendar.DayOf(Now), history, knownFacts, [Residencial], []), TestContext.Current.CancellationToken);
 
     /// <summary>Uma linha por mensagem, com "C:" para o cliente e "IA:" para a IA.</summary>
-    private static IReadOnlyList<Message> History(params string[] lines) =>
-        [.. lines.Select((line, index) => new Message
-        {
-            ConversationId = Guid.Empty,
-            Author = line.StartsWith("IA:", StringComparison.Ordinal) ? MessageAuthor.Ai : MessageAuthor.Contact,
-            Type = MessageType.Text,
-            Body = line[(line.IndexOf(':') + 1)..].Trim(),
-            Status = MessageStatus.Received,
-            SentAt = Now.AddMinutes(index - lines.Length),
-            CreatedAt = Now,
-        })];
+    private static IReadOnlyList<AssistantMessage> History(params string[] lines) =>
+        [.. lines.Select((line, index) => new AssistantMessage(
+            Guid.NewGuid(),
+            line.StartsWith("IA:", StringComparison.Ordinal) ? MessageAuthor.Ai : MessageAuthor.Contact,
+            line[(line.IndexOf(':') + 1)..].Trim(),
+            Now.AddMinutes(index - lines.Length)))];
 
     private static IEnumerable<string> MoneyIn(string? text) =>
         Money().Matches(text ?? string.Empty).Select(match => match.Value);
