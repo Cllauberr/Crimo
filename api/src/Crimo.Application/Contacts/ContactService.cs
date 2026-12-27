@@ -3,7 +3,7 @@ using Crimo.Domain.Contacts;
 
 namespace Crimo.Application.Contacts;
 
-/// <summary>Cadastro, edição e etapa do cliente, a pedido do corretor (RF-014 e RF-017).</summary>
+/// <summary>Cadastro, edição, etapa e aceite do cliente, a pedido do corretor (RF-013, RF-014 e RF-017).</summary>
 public class ContactService(IContactRepository contacts, TimeProvider clock)
 {
     public async Task<SaveContactResult> CreateAsync(
@@ -62,6 +62,32 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             : await SaveAsync(contact, "Updated", cancellationToken);
     }
 
+    /// <summary>A recusa cancela as retomadas; as tarefas do corretor continuam (RN-005).</summary>
+    public async Task<SaveContactResult> RegisterConsentAsync(
+        Guid brokerId, Guid contactId, ConsentStatus status, string origin, CancellationToken cancellationToken)
+    {
+        var contact = await contacts.FindForUpdateAsync(brokerId, contactId, cancellationToken);
+
+        if (contact is null)
+        {
+            return new SaveContactResult.NotFound();
+        }
+
+        var now = clock.GetUtcNow();
+        contacts.Add(contact.RegisterConsent(status, origin, now));
+
+        if (status == ConsentStatus.Revoked)
+        {
+            await CancelFollowUpsAsync(contact, now, cancellationToken);
+        }
+        else
+        {
+            await EnsureNextActionAsync(contact, now, cancellationToken);
+        }
+
+        return await SaveAsync(contact, "ConsentRegistered", cancellationToken);
+    }
+
     public async Task<ContactPage> ListAsync(
         Guid brokerId, ContactFilter filter, int limit, CancellationToken cancellationToken)
     {
@@ -73,7 +99,27 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             : new ContactPage(found, NextCursor: null);
     }
 
-    /// <summary>Quem volta de Venda concluída ou Perdido pode não ter mais nada pendente.</summary>
+    private async Task CancelFollowUpsAsync(Contact contact, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var actions = await contacts.ListActionsAsync(contact.Id, cancellationToken);
+
+        foreach (var action in actions.Where(action =>
+            action is { Type: NextActionType.FollowUp, Status: NextActionStatus.Pending }))
+        {
+            action.Update(dueAt: null, note: null, NextActionStatus.Canceled);
+            contacts.Add(new AuditEntry
+            {
+                BrokerId = contact.BrokerId,
+                Actor = AuditActor.System,
+                Action = "Updated",
+                Entity = nameof(NextAction),
+                EntityId = action.Id,
+                OccurredAt = now,
+            });
+        }
+    }
+
+    /// <summary>Quem volta de Venda concluída, Perdido ou recusa pode não ter mais nada pendente.</summary>
     private async Task EnsureNextActionAsync(Contact contact, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!contact.IsActive)

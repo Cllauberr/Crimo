@@ -13,4 +13,7 @@ public abstract record SaveNextActionResult
 
     /// <summary>Encerrar deixaria um cliente ativo sem próxima ação (RN-002).</summary>
     public sealed record IsTheOnlyOne : SaveNextActionResult;
+
+    /// <summary>Quem recusou mensagens não pode ter retomada (RN-005).</summary>
+    public sealed record ConsentRevoked : SaveNextActionResult;
 }

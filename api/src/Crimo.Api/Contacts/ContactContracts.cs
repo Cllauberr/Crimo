@@ -36,6 +36,14 @@ public record StageChangeRequest(
     [property: PlainText]
     string? LostReason);
 
+public record ConsentChangeRequest(
+    [property: AllowedValues(ConsentStatus.Granted, ConsentStatus.Revoked, ErrorMessage = "Informe se é aceite ou recusa.")]
+    ConsentStatus? Status,
+    [property: Required(ErrorMessage = "Informe como o cliente respondeu.")]
+    [property: MaxLength(ConsentRecord.OriginMaxLength, ErrorMessage = "Origem longa demais.")]
+    [property: PlainText]
+    string? Origin);
+
 public record ContactResponse(
     Guid Id,
     string? Name,
@@ -43,10 +51,9 @@ public record ContactResponse(
     string Source,
     Stage Stage,
     string? LostReason,
-    string Consent,
+    ConsentStatus Consent,
     DateTimeOffset? LastMessageAt)
 {
-    // O aceite chega com a T-020.
     public static ContactResponse From(Contact contact) =>
         new(
             contact.Id,
@@ -55,7 +62,7 @@ public record ContactResponse(
             contact.Source,
             contact.Stage,
             contact.LostReason,
-            "Unknown",
+            contact.Consent,
             contact.LastMessageAt);
 }
 

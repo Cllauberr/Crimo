@@ -15,6 +15,8 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
 
     public DbSet<StageChange> StageChanges => Set<StageChange>();
 
+    public DbSet<ConsentRecord> ConsentRecords => Set<ConsentRecord>();
+
     public DbSet<NextAction> NextActions => Set<NextAction>();
 
     public DbSet<Conversation> Conversations => Set<Conversation>();
