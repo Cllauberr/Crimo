@@ -50,12 +50,20 @@ public interface IConversationRepository
     /// </summary>
     Task<IReadOnlyList<Message>> ListRecentAsync(Guid conversationId, int count, CancellationToken cancellationToken);
 
+    /// <summary>Transferências abertas do corretor. Quem espera há mais tempo vem primeiro.</summary>
+    Task<IReadOnlyList<WaitingContact>> ListOpenHandoffsAsync(Guid brokerId, CancellationToken cancellationToken);
+
+    /// <summary>Confira antes de quem é a conversa.</summary>
+    Task<Handoff?> FindOpenHandoffAsync(Guid conversationId, CancellationToken cancellationToken);
+
     Task MarkSentAsync(Guid messageId, string externalId, CancellationToken cancellationToken);
 
     /// <summary>Desiste das respostas que ainda não saíram. Devolve quantas eram.</summary>
     Task<int> FailPendingRepliesAsync(Guid conversationId, CancellationToken cancellationToken);
 
     void Add(AiRun run);
+
+    void Add(Handoff handoff);
 
     void Add(Contact contact);
 

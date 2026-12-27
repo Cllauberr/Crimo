@@ -70,7 +70,10 @@ public static class ContactEndpoints
 
         var actions = await contacts.ListActionsAsync(contact.Id, cancellationToken);
         var conversation = await conversations.FindAsync(contact.Id, cancellationToken);
-        return TypedResults.Ok(ContactDetailResponse.From(contact, conversation, actions));
+        var openHandoff = conversation is null
+            ? null
+            : await conversations.FindOpenHandoffAsync(conversation.Id, cancellationToken);
+        return TypedResults.Ok(ContactDetailResponse.From(contact, conversation, openHandoff, actions));
     }
 
     private static async Task<IResult> UpdateAsync(

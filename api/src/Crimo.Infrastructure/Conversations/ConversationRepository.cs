@@ -114,6 +114,22 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
         return [.. newestFirst.AsEnumerable().Reverse()];
     }
 
+    public async Task<IReadOnlyList<WaitingContact>> ListOpenHandoffsAsync(
+        Guid brokerId, CancellationToken cancellationToken) =>
+        await (
+            from handoff in context.Handoffs
+            join conversation in context.Conversations on handoff.ConversationId equals conversation.Id
+            join contact in context.Contacts on conversation.ContactId equals contact.Id
+            where contact.BrokerId == brokerId && handoff.ResolvedAt == null
+            orderby handoff.OpenedAt, handoff.Id
+            select new WaitingContact(contact, handoff))
+        .AsNoTracking()
+        .ToListAsync(cancellationToken);
+
+    public Task<Handoff?> FindOpenHandoffAsync(Guid conversationId, CancellationToken cancellationToken) =>
+        context.Handoffs.SingleOrDefaultAsync(
+            handoff => handoff.ConversationId == conversationId && handoff.ResolvedAt == null, cancellationToken);
+
     public Task MarkSentAsync(Guid messageId, string externalId, CancellationToken cancellationToken) =>
         context.Messages
             .Where(message => message.Id == messageId)
@@ -130,6 +146,8 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
                 && message.Type == MessageType.Text
                 && message.Status == MessageStatus.Queued)
             .ExecuteUpdateAsync(message => message.SetProperty(item => item.Status, MessageStatus.Failed), cancellationToken);
+
+    public void Add(Handoff handoff) => context.Handoffs.Add(handoff);
 
     public void Add(AiRun run) => context.AiRuns.Add(run);
 

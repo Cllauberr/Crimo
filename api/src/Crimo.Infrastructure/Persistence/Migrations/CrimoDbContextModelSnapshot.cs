@@ -360,6 +360,47 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("conversation", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Conversations.Handoff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id")
+                        .HasName("pk_handoff");
+
+                    b.HasIndex("ConversationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_handoff_conversation_id")
+                        .HasFilter("resolved_at IS NULL");
+
+                    b.ToTable("handoff", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Domain.Conversations.Message", b =>
                 {
                     b.Property<Guid>("Id")
@@ -836,6 +877,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_conversation_contact_contact_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Conversations.Handoff", b =>
+                {
+                    b.HasOne("Crimo.Domain.Conversations.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_handoff_conversation_conversation_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Conversations.Message", b =>

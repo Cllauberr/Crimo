@@ -52,9 +52,9 @@ public class AnswerService(
             return;
         }
 
-        // Fora da janela não dá para responder, e a IA não interpreta áudio nem imagem (RF-009).
-        var (answer, run) = refusal is not null || HasMedia(history)
-            ? (Answer.CallBroker, null)
+        // A IA não interpreta áudio nem imagem (RF-009).
+        var (answer, run) = refusal == SendingRefusal.WindowClosed ? (Answer.TooLate, null)
+            : HasMedia(history) ? (Answer.Media, null)
             : await AskAssistantAsync(target, history, cancellationToken);
 
         if (await RecordAsync(job, answer, run, cancellationToken))
@@ -76,7 +76,8 @@ public class AnswerService(
 
         if (failed > 0 || IsWaitingFor(job, history))
         {
-            CallBroker(target.Conversation);
+            CallBroker(
+                target.Conversation, new HandoffRequest(HandoffReason.AiFailure, "A IA não conseguiu responder depois de várias tentativas."));
         }
 
         await SaveAsync(cancellationToken);
@@ -134,7 +135,7 @@ public class AnswerService(
     {
         if (reply.Consent == ConsentStatus.Revoked)
         {
-            return new Answer(Text: null, CallsBroker: false, AiRunOutcome.ConsentRevoked);
+            return new Answer(Text: null, Handoff: null, AiRunOutcome.ConsentRevoked);
         }
 
         var known = request.Properties.Select(property => property.Id).Concat(request.Faqs.Select(faq => faq.Id));
@@ -145,10 +146,9 @@ public class AnswerService(
 
         return (reply.Handoff, isSafe) switch
         {
-            (null, true) => new Answer(reply.Text, CallsBroker: false, AiRunOutcome.Answered),
-            (null, false) => Answer.CallBroker,
-            (_, true) => new Answer(reply.Text, CallsBroker: true, AiRunOutcome.HandedOff),
-            (_, false) => Answer.CallBroker with { Outcome = AiRunOutcome.HandedOff },
+            (null, true) => new Answer(reply.Text, Handoff: null, AiRunOutcome.Answered),
+            (null, false) => Answer.Blocked,
+            ({ } handoff, _) => new Answer(isSafe ? reply.Text : HandoffNotice, handoff, AiRunOutcome.HandedOff),
         };
     }
 
@@ -201,9 +201,12 @@ public class AnswerService(
             });
         }
 
-        if (answer.CallsBroker || refusal is not null)
+        // A janela pode ter fechado enquanto a IA escrevia.
+        var handoff = answer.Handoff ?? (refusal is null ? null : Answer.TooLate.Handoff);
+
+        if (handoff is not null)
         {
-            CallBroker(target.Conversation);
+            CallBroker(target.Conversation, handoff);
         }
 
         await SaveAsync(cancellationToken);
@@ -251,16 +254,26 @@ public class AnswerService(
     }
 
     /// <summary>A IA para de responder até o corretor devolver a conversa (RN-008).</summary>
-    private static void CallBroker(Conversation conversation)
+    private void CallBroker(Conversation conversation, HandoffRequest request)
     {
-        if (conversation.Control == ConversationControl.Ai)
+        if (conversation.CallBroker(request.Reason, request.Summary, clock.GetUtcNow()) is { } handoff)
         {
-            conversation.GiveControlTo(ConversationControl.WaitingBroker);
+            conversations.Add(handoff);
         }
     }
 
-    private sealed record Answer(string? Text, bool CallsBroker, AiRunOutcome Outcome)
+    private sealed record Answer(string? Text, HandoffRequest? Handoff, AiRunOutcome Outcome)
     {
-        public static readonly Answer CallBroker = new(HandoffNotice, CallsBroker: true, AiRunOutcome.Blocked);
+        public static readonly Answer Blocked = CallBroker(
+            HandoffReason.AiFailure, "A resposta da IA não passou na conferência e não foi enviada. Veja a última mensagem do cliente.");
+
+        public static readonly Answer Media = CallBroker(
+            HandoffReason.Media, "Enviou áudio, imagem ou outro conteúdo que a IA não interpreta.");
+
+        public static readonly Answer TooLate = CallBroker(
+            HandoffReason.AiFailure, "Ficou mais de 24 horas sem resposta. Agora só cabe um modelo aprovado.");
+
+        private static Answer CallBroker(HandoffReason reason, string summary) =>
+            new(HandoffNotice, new HandoffRequest(reason, summary), AiRunOutcome.Blocked);
     }
 }
