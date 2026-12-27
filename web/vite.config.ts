@@ -9,6 +9,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Sem isto, o app instalado abriria a tela no lugar das respostas da API.
+      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/health/] },
       manifest: {
         name: 'crimo',
         short_name: 'crimo',

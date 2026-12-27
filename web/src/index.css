@@ -1,1 +1,12 @@
 @import 'tailwindcss';
+
+@layer base {
+  body {
+    @apply bg-stone-50 text-stone-900;
+  }
+}
+
+/* O Edge tem um botão próprio de mostrar senha, que ficaria repetido. */
+::-ms-reveal {
+  display: none;
+}
