@@ -42,6 +42,8 @@ public class ConsentTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
             [(ConsentStatus.Granted, "Falou por telefone"), (ConsentStatus.Revoked, "Pediu no WhatsApp")],
             records.Select(record => (record.Status, record.Origin)));
         Assert.All(records, record => Assert.InRange(record.RecordedAt, start.AddSeconds(-1), DateTimeOffset.UtcNow.AddSeconds(1)));
+        var contact = await context.Contacts.SingleAsync(contact => contact.Id == id, CancellationToken);
+        Assert.Equal(records[^1].RecordedAt, contact.ConsentRecordedAt);
         Assert.Equal(2, await context.AuditEntries.CountAsync(
             entry => entry.EntityId == id && entry.Action == "ConsentRegistered", CancellationToken));
     }

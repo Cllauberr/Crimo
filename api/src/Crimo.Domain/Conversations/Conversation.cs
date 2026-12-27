@@ -18,6 +18,10 @@ public class Conversation
 
     public required DateTimeOffset CreatedAt { get; init; }
 
+    public bool IsWindowOpen(DateTimeOffset now) => now < WindowClosesAt;
+
+    public void GiveControlTo(ConversationControl control) => Control = control;
+
     /// <summary>Uma mensagem atrasada não encurta a janela.</summary>
     public void RegisterInbound(DateTimeOffset sentAt)
     {

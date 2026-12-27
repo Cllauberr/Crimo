@@ -35,6 +35,8 @@ public class Contact
     /// <summary>O registro mais recente. O histórico fica em <see cref="ConsentRecord"/>.</summary>
     public ConsentStatus Consent { get; private set; } = ConsentStatus.Unknown;
 
+    public DateTimeOffset? ConsentRecordedAt { get; private set; }
+
     /// <summary>Cliente ativo sempre tem uma próxima ação (RN-002). Quem recusou mensagens fica de fora.</summary>
     public bool IsActive => Stage is not (Stage.Won or Stage.Lost) && Consent != ConsentStatus.Revoked;
 
@@ -129,6 +131,7 @@ public class Contact
         }
 
         Consent = status;
+        ConsentRecordedAt = now;
         return new ConsentRecord { ContactId = Id, Status = status, Origin = origin.Trim(), RecordedAt = now };
     }
 
