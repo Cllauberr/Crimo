@@ -55,6 +55,12 @@ internal class ReactivationRepository(CrimoDbContext context) : IReactivationRep
             select new { Item = item, Contact = contact, MessageStatus = (MessageStatus?)message.Status })
             .ToListAsync(cancellationToken);
 
+        if (rows.Count == 0)
+        {
+            // Os dados de todos os clientes do lote foram excluídos.
+            return null;
+        }
+
         return new BatchProgress(batch, [.. rows.Select(row => (row.Item.Status, row.MessageStatus) switch
         {
             (ReactivationItemStatus.Skipped, _) =>
@@ -87,7 +93,8 @@ internal class ReactivationRepository(CrimoDbContext context) : IReactivationRep
 
     public Task<int> CountRefusalsAsync(ReactivationBatch batch, CancellationToken cancellationToken) => (
         from item in context.ReactivationItems
-        join contact in context.Contacts on item.ContactId equals contact.Id
+            // Quem recusou e pediu a exclusão dos dados continua contando.
+        join contact in context.Contacts.IgnoreQueryFilters() on item.ContactId equals contact.Id
         where item.BatchId == batch.Id
             && contact.Consent == ConsentStatus.Revoked
             && contact.ConsentRecordedAt > batch.CreatedAt

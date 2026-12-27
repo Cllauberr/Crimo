@@ -54,6 +54,9 @@ public class Contact
     /// <summary>Veio da lista de clientes antigos do corretor (RF-020). A conversa com ele ficou fora do sistema.</summary>
     public bool IsImported { get; private init; }
 
+    /// <summary>Preenchido quando os dados foram excluídos (RF-023). Daí em diante, nenhuma consulta encontra o cliente.</summary>
+    public DateTimeOffset? ErasedAt { get; private set; }
+
     public static Contact Create(
         Guid brokerId, string? name, PhoneNumber? phone, string? source, DateTimeOffset now, bool isImported = false)
     {
@@ -144,6 +147,21 @@ public class Contact
         Consent = status;
         ConsentRecordedAt = now;
         return new ConsentRecord { ContactId = Id, Status = status, Origin = origin.Trim(), RecordedAt = now };
+    }
+
+    /// <summary>
+    /// Some tudo o que identifica a pessoa. A resposta sobre receber mensagens fica, sem dizer de quem é: a recusa
+    /// dela ainda ajuda a parar um lote.
+    /// </summary>
+    public void Erase(DateTimeOffset now)
+    {
+        Rename(null);
+        Phone = null;
+        WhatsAppUserId = null;
+        Source = string.Empty;
+        LostReason = null;
+        LastMessageAt = null;
+        ErasedAt = now;
     }
 
     /// <summary>A pessoa escreve o que quiser no perfil: some o que o cadastro manual também recusa.</summary>

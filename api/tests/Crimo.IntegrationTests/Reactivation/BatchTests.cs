@@ -144,6 +144,49 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         Assert.DoesNotContain(Gateway.Sent, sent => sent.Recipient.Phone == contacts[0].Phone || sent.Recipient.Phone == contacts[1].Phone);
     }
 
+    [Fact]
+    public async Task Who_refused_and_had_the_data_erased_still_counts_to_interrupt_the_batch()
+    {
+        await GoToMorningAsync();
+        var contacts = await AddAsync(4);
+        using var client = await LogInAsync();
+        await StartAsync(client, contacts);
+        var jobs = await JobsAsync(ReactivationJob.Type);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+
+        foreach (var contact in contacts.Take(2))
+        {
+            await RunAsync(jobs[contacts.IndexOf(contact)]);
+            await RefuseAsync(contact.Id);
+            using var erased = await client.DeleteAsync($"/api/contacts/{contact.Id}", CancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, erased.StatusCode);
+            Clock.Advance(ReactivationBatch.Interval);
+        }
+
+        await RunAsync(jobs[2]);
+
+        var batch = await LatestAsync(client);
+        Assert.Equal("Interrupted", batch.GetProperty("status").GetString());
+        Assert.Equal(["NotSent", "Waiting"], Items(batch).Select(item => item.Status));
+    }
+
+    [Fact]
+    public async Task Batch_of_erased_contacts_is_not_shown()
+    {
+        await GoToMorningAsync();
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+        await StartAsync(client, [contact]);
+        var job = Assert.Single(await JobsAsync(ReactivationJob.Type));
+
+        using var erased = await client.DeleteAsync($"/api/contacts/{contact.Id}", CancellationToken);
+        await RunAsync(job);
+
+        Assert.Empty(Gateway.Sent);
+        using var latest = await client.GetAsync($"{Route}/latest", CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, latest.StatusCode);
+    }
+
     [Theory]
     [InlineData("recusou", "O cliente pediu para não receber mensagens.")]
     [InlineData("comprou", "O cliente está em Venda concluída.")]

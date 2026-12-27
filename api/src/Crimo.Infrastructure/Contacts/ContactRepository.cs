@@ -1,6 +1,7 @@
 using Crimo.Application.Contacts;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
+using Crimo.Domain.Reactivation;
 using Crimo.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -21,7 +22,10 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
 
     public async Task<Contact?> FindForUpdateAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken)
     {
-        await context.Database.BeginTransactionAsync(cancellationToken);
+        if (context.Database.CurrentTransaction is null)
+        {
+            await context.Database.BeginTransactionAsync(cancellationToken);
+        }
 
         var found = await context.Contacts
             .FromSql($"SELECT * FROM contact WHERE broker_id = {brokerId} AND id = {contactId} FOR UPDATE")
@@ -136,6 +140,45 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
     public void Add(StageChange change) => context.StageChanges.Add(change);
 
     public void Add(AuditEntry entry) => context.AuditEntries.Add(entry);
+
+    public async Task DeleteHistoryAsync(Guid contactId, CancellationToken cancellationToken)
+    {
+        // Cada trabalho guarda o id daquilo de que cuida. O que já está rodando fica de fora: esperar por ele travaria
+        // os dois, e ele mesmo não vai encontrar o que fazer.
+        await context.Database.ExecuteSqlAsync(
+            $"""
+            WITH owned AS (
+                SELECT id FROM conversation WHERE contact_id = {contactId}
+                UNION ALL
+                SELECT handoff.id FROM handoff
+                    JOIN conversation ON conversation.id = handoff.conversation_id
+                    WHERE conversation.contact_id = {contactId}
+                UNION ALL
+                SELECT id FROM next_action WHERE contact_id = {contactId}
+                UNION ALL
+                SELECT id FROM reactivation_item WHERE contact_id = {contactId}
+            )
+            DELETE FROM job WHERE id IN (
+                SELECT id FROM job
+                WHERE status = 'Pending' AND coalesce(
+                    payload ->> 'conversationId',
+                    payload ->> 'handoffId',
+                    payload ->> 'actionId',
+                    payload ->> 'itemId') IN (SELECT id::text FROM owned)
+                FOR UPDATE SKIP LOCKED)
+            """,
+            cancellationToken);
+
+        // Os fatos apontam para as mensagens, e por isso saem antes. A conversa leva junto tudo o que é dela.
+        await context.ContactFacts.Where(fact => fact.ContactId == contactId).ExecuteDeleteAsync(cancellationToken);
+        await context.Conversations.Where(item => item.ContactId == contactId).ExecuteDeleteAsync(cancellationToken);
+        await context.ConsentRecords.Where(record => record.ContactId == contactId).ExecuteDeleteAsync(cancellationToken);
+        await context.NextActions.Where(action => action.ContactId == contactId).ExecuteDeleteAsync(cancellationToken);
+        await context.StageChanges.Where(change => change.ContactId == contactId).ExecuteDeleteAsync(cancellationToken);
+        await context.ReactivationItems
+            .Where(item => item.ContactId == contactId && item.Status == ReactivationItemStatus.Waiting)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
 
     public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
     {

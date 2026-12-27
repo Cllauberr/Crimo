@@ -21,6 +21,7 @@ internal class ContactConfiguration : IEntityTypeConfiguration<Contact>
         builder.Property(contact => contact.LostReason).HasMaxLength(Contact.LostReasonMaxLength);
         builder.Property(contact => contact.Consent).HasConversion<string>().HasMaxLength(20);
         builder.Ignore(contact => contact.IsActive);
+        builder.HasQueryFilter(contact => contact.ErasedAt == null);
         builder.HasOne<Broker>().WithMany().HasForeignKey(contact => contact.BrokerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(contact => new { contact.BrokerId, contact.Phone }).IsUnique().HasDatabaseName(UniquePhoneIndex);
         builder.HasIndex(contact => new { contact.BrokerId, contact.WhatsAppUserId }).IsUnique();

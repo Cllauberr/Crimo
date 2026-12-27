@@ -25,7 +25,8 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
     public async Task<SaveContactResult> UpdateAsync(
         Guid brokerId, Guid contactId, string? name, PhoneNumber? phone, string? source, CancellationToken cancellationToken)
     {
-        var contact = await contacts.FindAsync(brokerId, contactId, cancellationToken);
+        // Sem a trava, uma edição junto com a exclusão devolveria o nome e o telefone ao cadastro.
+        var contact = await contacts.FindForUpdateAsync(brokerId, contactId, cancellationToken);
 
         if (contact is null)
         {
@@ -60,6 +61,36 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         return contact.LostReason == previousReason
             ? new SaveContactResult.Saved(contact)
             : await SaveAsync(contact, "Updated", cancellationToken);
+    }
+
+    /// <summary>
+    /// Não tem volta (RF-023). Fica só o registro de que houve a exclusão. Se a pessoa voltar a escrever, começa um
+    /// cadastro novo. Devolve falso quando o cliente não existe.
+    /// </summary>
+    public async Task<bool> EraseAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken)
+    {
+        // O recebimento de mensagens trava só o corretor: sem isto, uma mensagem poderia entrar no meio da exclusão.
+        await contacts.LockBrokerAsync(brokerId, cancellationToken);
+
+        if (await contacts.FindForUpdateAsync(brokerId, contactId, cancellationToken) is not { } contact)
+        {
+            return false;
+        }
+
+        var now = clock.GetUtcNow();
+        await contacts.DeleteHistoryAsync(contactId, cancellationToken);
+        contact.Erase(now);
+        contacts.Add(new AuditEntry
+        {
+            BrokerId = brokerId,
+            Actor = AuditActor.Broker,
+            Action = "Erased",
+            Entity = nameof(Contact),
+            EntityId = contactId,
+            OccurredAt = now,
+        });
+        await contacts.TrySaveAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>A recusa cancela as retomadas; as tarefas do corretor continuam (RN-005).</summary>
