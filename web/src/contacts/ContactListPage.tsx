@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
 import { useContactList } from './contacts'
@@ -10,6 +10,7 @@ const typingPause = 300
 
 export function ContactListPage() {
   const [params, setParams] = useSearchParams()
+  const state = useLocation().state as { erased?: boolean } | null
   const search = params.get('busca') ?? ''
   const stage = stages.find((name) => name === params.get('etapa'))
   const [text, setText] = useState(search)
@@ -45,6 +46,11 @@ export function ContactListPage() {
           Novo cliente
         </Link>
       </header>
+      {state?.erased && (
+        <p role="status" className="rounded-lg bg-teal-50 p-3 text-teal-900">
+          Os dados do cliente foram excluídos.
+        </p>
+      )}
       <Link
         to="/clientes/antigos"
         className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"

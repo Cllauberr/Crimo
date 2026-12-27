@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { ErrorMessage } from '../ui/ErrorMessage'
+import { dangerButton, secondaryButton } from '../ui/styles'
+import { useEraseContact } from './contacts'
+
+/** Exclusão dos dados a pedido do cliente (RF-023 e UC-008). */
+export function EraseSection({ contactId }: { contactId: string }) {
+  const [isConfirming, setIsConfirming] = useState(false)
+  const title = useRef<HTMLHeadingElement>(null)
+
+  function close() {
+    setIsConfirming(false)
+    // A confirmação some, e o foco não pode sumir com ela.
+    title.current?.focus()
+  }
+
+  return (
+    <section aria-labelledby="erase-title" className="flex flex-col gap-3">
+      <h2 id="erase-title" ref={title} tabIndex={-1} className="text-lg font-bold">
+        Exclusão de dados
+      </h2>
+      {isConfirming ? (
+        <Confirmation contactId={contactId} onClose={close} />
+      ) : (
+        <>
+          <p>Use quando o cliente pedir para apagar os dados dele.</p>
+          <button type="button" onClick={() => setIsConfirming(true)} className={secondaryButton}>
+            Excluir dados do cliente
+          </button>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Confirmation({ contactId, onClose }: { contactId: string; onClose: () => void }) {
+  const navigate = useNavigate()
+  const erase = useEraseContact(contactId, () =>
+    navigate('/clientes', { replace: true, state: { erased: true } }),
+  )
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => heading.current?.focus(), [])
+
+  return (
+    <div
+      role="group"
+      aria-labelledby="erase-confirmation-title"
+      className="flex flex-col gap-3 rounded-lg border border-red-300 bg-white p-4"
+    >
+      <h3 id="erase-confirmation-title" ref={heading} tabIndex={-1} className="font-medium">
+        Excluir os dados deste cliente?
+      </h3>
+      <p>
+        O nome, o telefone, a conversa e as anotações são apagados do sistema. Não dá para desfazer.
+      </p>
+      <p className="text-sm text-stone-600">
+        A conversa continua no WhatsApp do cliente. Se ele escrever de novo, começa um cadastro
+        novo.
+      </p>
+      {erase.error && <ErrorMessage error={erase.error} takesFocus />}
+      <button
+        type="button"
+        disabled={erase.isPending}
+        onClick={() => erase.mutate()}
+        className={dangerButton}
+      >
+        {erase.isPending ? 'Excluindo…' : 'Excluir de vez'}
+      </button>
+      <button
+        type="button"
+        disabled={erase.isPending}
+        onClick={onClose}
+        className={secondaryButton}
+      >
+        Voltar
+      </button>
+    </div>
+  )
+}
