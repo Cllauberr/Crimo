@@ -33,6 +33,20 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
             .Select(contact => (Guid?)contact.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
+    public Task<Guid?> FindContactIdOfActionAsync(Guid brokerId, Guid actionId, CancellationToken cancellationToken) =>
+        context.NextActions
+            .Where(action => action.Id == actionId
+                && context.Contacts.Any(contact => contact.Id == action.ContactId && contact.BrokerId == brokerId))
+            .Select(action => (Guid?)action.ContactId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<NextAction>> ListActionsAsync(Guid contactId, CancellationToken cancellationToken) =>
+        await context.NextActions
+            .Where(action => action.ContactId == contactId)
+            .OrderBy(action => action.Status != NextActionStatus.Pending)
+            .ThenBy(action => action.DueAt)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Contact>> ListAsync(
         Guid brokerId, ContactFilter filter, int count, CancellationToken cancellationToken)
     {
@@ -68,6 +82,8 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
     }
 
     public void Add(Contact contact) => context.Contacts.Add(contact);
+
+    public void Add(NextAction action) => context.NextActions.Add(action);
 
     public void Add(StageChange change) => context.StageChanges.Add(change);
 

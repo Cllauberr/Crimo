@@ -13,6 +13,8 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
 
     public DbSet<StageChange> StageChanges => Set<StageChange>();
 
+    public DbSet<NextAction> NextActions => Set<NextAction>();
+
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     public DbSet<Job> Jobs => Set<Job>();

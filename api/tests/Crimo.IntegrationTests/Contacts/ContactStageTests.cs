@@ -33,8 +33,9 @@ public class ContactStageTests(CrimoApiFactory factory) : IClassFixture<CrimoApi
         Assert.Equal([(Stage.New, Stage.Visit), (Stage.Visit, Stage.Won)], changes.Select(change => (change.FromStage, change.ToStage)));
         Assert.All(changes, change => Assert.Equal(AuditActor.Broker, change.ChangedBy));
         Assert.All(changes, change => Assert.InRange(change.ChangedAt, start.AddSeconds(-1), DateTimeOffset.UtcNow.AddSeconds(1)));
-        Assert.Equal(2, await context.AuditEntries.CountAsync(
-            entry => entry.EntityId == id && entry.Action == "StageChanged", CancellationToken));
+        var audited = await context.AuditEntries.Where(entry => entry.EntityId == id)
+            .OrderBy(entry => entry.OccurredAt).Select(entry => entry.Action).ToListAsync(CancellationToken);
+        Assert.Equal(["Created", "StageChanged", "StageChanged"], audited);
     }
 
     [Fact]

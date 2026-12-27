@@ -14,8 +14,10 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             return new SaveContactResult.PhoneInUse(existingId);
         }
 
-        var contact = Contact.Create(brokerId, name, phone, source, clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        var contact = Contact.Create(brokerId, name, phone, source, now);
         contacts.Add(contact);
+        contacts.Add(NextAction.CreateDefault(contact.Id, now));
 
         return await SaveAsync(contact, "Created", cancellationToken);
     }
@@ -45,11 +47,13 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             return new SaveContactResult.NotFound();
         }
 
+        var now = clock.GetUtcNow();
         var previousReason = contact.LostReason;
 
-        if (contact.MoveTo(stage, lostReason, AuditActor.Broker, clock.GetUtcNow()) is { } change)
+        if (contact.MoveTo(stage, lostReason, AuditActor.Broker, now) is { } change)
         {
             contacts.Add(change);
+            await EnsureNextActionAsync(contact, now, cancellationToken);
             return await SaveAsync(contact, "StageChanged", cancellationToken);
         }
 
@@ -67,6 +71,22 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         return found.Count > limit
             ? new ContactPage([.. found.Take(limit)], found[limit - 1].Id)
             : new ContactPage(found, NextCursor: null);
+    }
+
+    /// <summary>Quem volta de Venda concluída ou Perdido pode não ter mais nada pendente.</summary>
+    private async Task EnsureNextActionAsync(Contact contact, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!contact.IsActive)
+        {
+            return;
+        }
+
+        var actions = await contacts.ListActionsAsync(contact.Id, cancellationToken);
+
+        if (actions.All(action => action.Status != NextActionStatus.Pending))
+        {
+            contacts.Add(NextAction.CreateDefault(contact.Id, now));
+        }
     }
 
     private async Task<SaveContactResult> SaveAsync(Contact contact, string action, CancellationToken cancellationToken)

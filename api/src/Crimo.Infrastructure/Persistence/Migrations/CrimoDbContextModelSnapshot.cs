@@ -123,6 +123,59 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("contact", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Contacts.NextAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_next_action");
+
+                    b.HasIndex("ContactId")
+                        .HasDatabaseName("ix_next_action_contact_id");
+
+                    b.HasIndex("Status", "DueAt")
+                        .HasDatabaseName("ix_next_action_status_due_at");
+
+                    b.ToTable("next_action", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Domain.Contacts.StageChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -387,6 +440,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_contact_asp_net_users_broker_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Contacts.NextAction", b =>
+                {
+                    b.HasOne("Crimo.Domain.Contacts.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_next_action_contact_contact_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Contacts.StageChange", b =>

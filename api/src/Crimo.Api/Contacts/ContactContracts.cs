@@ -54,13 +54,16 @@ public record ContactPageResponse(IReadOnlyList<ContactResponse> Items, Guid? Ne
 
 public record ConversationResponse(string Control, DateTimeOffset? WindowClosesAt, object? OpenHandoff);
 
-/// <summary>Ficha do cliente. Conversa, fatos e próximas ações ficam vazios até as tarefas que os criam.</summary>
+/// <summary>Ficha do cliente. Conversa e fatos ficam vazios até as tarefas que os criam.</summary>
 public record ContactDetailResponse(
     ContactResponse Contact,
     ConversationResponse Conversation,
     IReadOnlyList<object> Facts,
-    IReadOnlyList<object> NextActions)
+    IReadOnlyList<NextActionResponse> NextActions)
 {
-    public static ContactDetailResponse From(Contact contact) =>
-        new(ContactResponse.From(contact), new ConversationResponse("Ai", null, null), [], []);
+    public static ContactDetailResponse From(Contact contact, IReadOnlyList<NextAction> actions) => new(
+        ContactResponse.From(contact),
+        new ConversationResponse("Ai", null, null),
+        [],
+        [.. actions.Select(NextActionResponse.From)]);
 }

@@ -1,0 +1,17 @@
+namespace Crimo.Domain;
+
+/// <summary>Datas no fuso do corretor (RNF-016): perto da meia-noite, o dia em UTC já é outro.</summary>
+public static class BrokerCalendar
+{
+    private static readonly TimeOnly StartOfWork = new(9, 0);
+
+    private static readonly TimeZoneInfo Fortaleza = TimeZoneInfo.FindSystemTimeZoneById("America/Fortaleza");
+
+    public static DateOnly DayOf(DateTimeOffset moment) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, Fortaleza).DateTime);
+
+    public static DateTimeOffset TomorrowMorning(DateTimeOffset now) => ToUtc(DayOf(now).AddDays(1), StartOfWork);
+
+    private static DateTimeOffset ToUtc(DateOnly day, TimeOnly time) =>
+        new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(time), Fortaleza));
+}

@@ -14,9 +14,13 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new EnumNameConverter()));
+{
+    options.SerializerOptions.Converters.Add(new EnumNameConverter());
+    options.SerializerOptions.Converters.Add(new DateTimeWithOffsetConverter());
+});
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ContactService>();
+builder.Services.AddScoped<NextActionService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);
 
@@ -37,6 +41,7 @@ app.UseMiddleware<CsrfMiddleware>();
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapContactEndpoints();
+app.MapNextActionEndpoints();
 
 await app.RunAsync();
 return 0;

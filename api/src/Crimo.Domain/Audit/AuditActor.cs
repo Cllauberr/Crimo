@@ -4,4 +4,5 @@ public enum AuditActor
 {
     Broker,
     Ai,
+    System,
 }
