@@ -57,7 +57,13 @@ public static class ContactEndpoints
     {
         var contact = await contacts.FindAsync(user.GetBrokerId(), contactId, cancellationToken);
 
-        return contact is null ? TypedResults.NotFound() : TypedResults.Ok(ContactDetailResponse.From(contact));
+        if (contact is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var actions = await contacts.ListActionsAsync(contact.Id, cancellationToken);
+        return TypedResults.Ok(ContactDetailResponse.From(contact, actions));
     }
 
     private static async Task<IResult> UpdateAsync(
