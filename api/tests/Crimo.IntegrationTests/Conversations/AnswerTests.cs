@@ -23,32 +23,9 @@ using Xunit;
 namespace Crimo.IntegrationTests.Conversations;
 
 /// <summary>Da mensagem recebida até a resposta enviada, com a IA e o WhatsApp simulados.</summary>
-public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
+public sealed class AnswerTests(CrimoApiFactory factory) : ConversationTestBase(factory)
 {
     private const string AskPrice = "qnto ta a casa do residencial exemplo?";
-
-    private readonly ManualClock _clock = new();
-    private readonly TestAssistant _assistant;
-    private readonly TestGateway _gateway = new();
-    private readonly WebApplicationFactory<Program> _factory;
-    private TestBroker _broker = null!;
-
-    public AnswerTests(CrimoApiFactory factory)
-    {
-        _assistant = new TestAssistant(factory.Services.GetRequiredService<IAssistant>());
-        _factory = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            services.AddSingleton<TimeProvider>(_clock);
-            services.AddSingleton<IAssistant>(_assistant);
-            services.AddSingleton<IWhatsAppGateway>(_gateway);
-        }));
-    }
-
-    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => _broker = await TestBroker.CreateAsync(_factory.Services);
-
-    public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     [Fact]
     public async Task New_contact_gets_one_answer_for_what_was_written_in_pieces()
@@ -60,8 +37,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         await RunAsync(second);
         await RunAsync(second);
 
-        var sent = Assert.Single(_gateway.Sent);
-        Assert.Equal((_broker.PhoneNumberId, "+5588999990001"), (sent.PhoneNumberId, sent.Recipient.Phone));
+        var sent = Assert.Single(Gateway.Sent);
+        Assert.Equal((Broker.PhoneNumberId, "+5588999990001"), (sent.PhoneNumberId, sent.Recipient.Phone));
         Assert.Contains("região", sent.Text);
         var answer = (await MessagesAsync(first))[^1];
         Assert.Equal((MessageAuthor.Ai, MessageStatus.Sent, sent.Text, sent.Id), (answer.Author, answer.Status, answer.Body, answer.ExternalId));
@@ -76,7 +53,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Contains("R$ 100.000,00", Assert.Single(_gateway.Sent).Text);
+        Assert.Contains("R$ 100.000,00", Assert.Single(Gateway.Sent).Text);
         await using var context = TestDatabase.CreateContext();
         var run = await context.AiRuns.SingleAsync(run => run.ConversationId == job.ConversationId, CancellationToken);
         Assert.Equal((await MessagesAsync(job))[^1].AiRunId, run.Id);
@@ -88,16 +65,16 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     public async Task New_attempt_sends_the_same_answer_without_asking_again()
     {
         var job = await ReceiveAsync("oi");
-        _gateway.Fails = true;
+        Gateway.Fails = true;
         await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(job));
         Assert.Equal(MessageStatus.Queued, (await MessagesAsync(job))[^1].Status);
 
-        _gateway.Fails = false;
+        Gateway.Fails = false;
         await RunAsync(job);
         await RunAsync(job);
 
-        Assert.Single(_gateway.Sent);
-        Assert.Single(_assistant.Requests);
+        Assert.Single(Gateway.Sent);
+        Assert.Single(Assistant.Requests);
         Assert.Equal([MessageStatus.Received, MessageStatus.Sent], (await MessagesAsync(job)).Select(message => message.Status));
     }
 
@@ -105,14 +82,14 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     public async Task Pending_answer_does_not_go_after_the_broker_takes_over()
     {
         var job = await ReceiveAsync("oi");
-        _gateway.Fails = true;
+        Gateway.Fails = true;
         await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(job));
         await GiveControlAsync(job, ConversationControl.Broker);
 
-        _gateway.Fails = false;
+        Gateway.Fails = false;
         await RunAsync(job);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         Assert.Equal(MessageStatus.Failed, (await MessagesAsync(job))[^1].Status);
         Assert.Equal(ConversationControl.Broker, await ControlAsync(job));
     }
@@ -127,7 +104,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         await AddPropertyAsync();
         var job = await ReceiveAsync("quanto fica?");
-        _assistant.Reply = _ => new AssistantReply
+        Assistant.Reply = _ => new AssistantReply
         {
             Text = text == "LONGA" ? new string('a', 4097) : text,
             Sources = source is null ? [] : [Guid.Parse(source)],
@@ -135,7 +112,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(Gateway.Sent).Text);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.Equal(AiRunOutcome.Blocked, await OutcomeAsync(job));
         Assert.Equal(HandoffReason.AiFailure, (await HandoffAsync(job)).Reason);
@@ -149,7 +126,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         var second = await ReceiveAsync("oi?");
         await RunAsync(second);
 
-        Assert.Contains("assistente virtual", Assert.Single(_gateway.Sent).Text);
+        Assert.Contains("assistente virtual", Assert.Single(Gateway.Sent).Text);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(first));
         Assert.Equal([AiRunOutcome.HandedOff, AiRunOutcome.ReadOnly], await OutcomesAsync(first));
         var handoff = await HandoffAsync(first);
@@ -161,25 +138,25 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         var first = await ReceiveAsync("oi");
         AnswerConversationJob? second = null;
-        _assistant.BeforeReply = async () => second ??= await ReceiveAsync("to querendo comprar uma casa");
+        Assistant.BeforeReply = async () => second ??= await ReceiveAsync("to querendo comprar uma casa");
 
         await RunAsync(first);
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         Assert.Equal(AiRunOutcome.Discarded, await OutcomeAsync(first));
         await RunAsync(second!);
 
-        Assert.Contains("região", Assert.Single(_gateway.Sent).Text);
+        Assert.Contains("região", Assert.Single(Gateway.Sent).Text);
     }
 
     [Fact]
     public async Task Broker_who_takes_over_while_the_AI_writes_is_not_interrupted()
     {
         var job = await ReceiveAsync("oi");
-        _assistant.BeforeReply = () => GiveControlAsync(job, ConversationControl.Broker);
+        Assistant.BeforeReply = () => GiveControlAsync(job, ConversationControl.Broker);
 
         await RunAsync(job);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         Assert.Single(await MessagesAsync(job));
         Assert.Equal(ConversationControl.Broker, await ControlAsync(job));
     }
@@ -193,7 +170,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(await ReceiveAsync("para de me mandar msg por favor"));
 
-        Assert.Single(_gateway.Sent);
+        Assert.Single(Gateway.Sent);
         await using (var context = TestDatabase.CreateContext())
         {
             var record = await context.ConsentRecords.SingleAsync(record => record.ContactId == contactId, CancellationToken);
@@ -207,7 +184,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         }
 
         await RunAsync(await ReceiveAsync("mudei de ideia, to querendo comprar uma casa"));
-        Assert.Equal(2, _gateway.Sent.Count);
+        Assert.Equal(2, Gateway.Sent.Count);
     }
 
     [Theory]
@@ -220,8 +197,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Empty(_assistant.Requests);
-        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Empty(Assistant.Requests);
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(Gateway.Sent).Text);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.Equal(HandoffReason.Media, (await HandoffAsync(job)).Reason);
     }
@@ -231,7 +208,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         var job = await ReceiveAsync("faz por 90?");
         var summary = new string('a', Handoff.SummaryMaxLength + 1);
-        _assistant.Reply = _ => new AssistantReply
+        Assistant.Reply = _ => new AssistantReply
         {
             Text = "Fechado por 90 mil!",
             Handoff = new HandoffRequest(HandoffReason.Negotiation, summary),
@@ -239,7 +216,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(Gateway.Sent).Text);
         var handoff = await HandoffAsync(job);
         Assert.Equal((HandoffReason.Negotiation, Handoff.SummaryMaxLength), (handoff.Reason, handoff.Summary.Length));
     }
@@ -250,7 +227,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         var job = await ReceiveAsync("faz por 90?");
         // O limite, menos as reticências, cai no meio do emoji.
         var text = new string('a', Handoff.SummaryMaxLength - 2);
-        _assistant.Reply = _ => new AssistantReply
+        Assistant.Reply = _ => new AssistantReply
         {
             Text = "Vou chamar o corretor.",
             Handoff = new HandoffRequest(HandoffReason.Negotiation, $"{text}😀 fim"),
@@ -291,7 +268,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
                 (FactKind.Fgts, "Tem, sem saber o valor", first.MessageId),
             ],
             await FactsAsync(first));
-        Assert.Contains(new KnownFact(FactKind.Region, "Crateús"), _assistant.Requests.Last().KnownFacts);
+        Assert.Contains(new KnownFact(FactKind.Region, "Crateús"), Assistant.Requests.Last().KnownFacts);
     }
 
     [Fact]
@@ -299,7 +276,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         await RunAsync(await ReceiveAsync("oi"));
         var job = await ReceiveAsync("tudo bem?");
-        _assistant.Reply = request => new AssistantReply
+        Assistant.Reply = request => new AssistantReply
         {
             Text = "Tudo!",
             Facts =
@@ -326,7 +303,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         Assert.Single(await MessagesAsync(job));
         Assert.Equal((FactKind.PaysRent, "Sim", job.MessageId), Assert.Single(await FactsAsync(job)));
         Assert.Equal(control, await ControlAsync(job));
@@ -341,7 +318,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         await using var context = TestDatabase.CreateContext();
         var conversation = await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken);
         Assert.Equal(
@@ -354,8 +331,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         var job = await ReceiveAsync("aqui em crateus");
         await RunAsync(job);
-        using var client = await _broker.OpenSessionAsync(_factory.CreateClient());
-        using var other = await (await TestBroker.CreateAsync(_factory.Services)).OpenSessionAsync(_factory.CreateClient());
+        using var client = await Broker.OpenSessionAsync(Factory.CreateClient());
+        using var other = await (await TestBroker.CreateAsync(Factory.Services)).OpenSessionAsync(Factory.CreateClient());
         var contacts = await client.GetFromJsonAsync<JsonElement>("/api/contacts", CancellationToken);
         var route = $"/api/contacts/{contacts.GetProperty("items")[0].GetProperty("id").GetGuid()}";
         async Task<string[]> ListAsync() => [.. (await client.GetFromJsonAsync<JsonElement>(route, CancellationToken))
@@ -383,8 +360,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     {
         var job = await ReceiveAsync("se eu der 40 mil de entrada vc faz por 90?");
         await RunAsync(job);
-        using var client = await _broker.OpenSessionAsync(_factory.CreateClient());
-        using var other = await (await TestBroker.CreateAsync(_factory.Services)).OpenSessionAsync(_factory.CreateClient());
+        using var client = await Broker.OpenSessionAsync(Factory.CreateClient());
+        using var other = await (await TestBroker.CreateAsync(Factory.Services)).OpenSessionAsync(Factory.CreateClient());
 
         var day = await client.GetFromJsonAsync<JsonElement>("/api/day", CancellationToken);
         var waiting = Assert.Single(day.GetProperty("handoffs").EnumerateArray());
@@ -410,7 +387,7 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
 
         await RunAsync(job);
 
-        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(_gateway.Sent).Text);
+        Assert.Equal(AnswerService.HandoffNotice, Assert.Single(Gateway.Sent).Text);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
     }
 
@@ -422,11 +399,11 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         var audio = await ReceiveAsync(null, MessageType.Audio);
         await ScheduleFollowUpAsync(audio);
         var job = await ReceiveAsync("para de me mandar msg por favor");
-        _clock.Advance(TimeSpan.FromHours(hours));
+        Clock.Advance(TimeSpan.FromHours(hours));
 
         await RunAsync(job);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         await using var context = TestDatabase.CreateContext();
         var conversation = await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken);
         Assert.Equal(ConversationControl.Ai, conversation.Control);
@@ -445,33 +422,33 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     public async Task Late_answer_does_not_go_after_a_newer_message(string newer, int expectedAnswers)
     {
         var first = await ReceiveAsync("oi");
-        _gateway.Fails = true;
+        Gateway.Fails = true;
         await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(first));
         var second = await ReceiveAsync(newer);
 
-        _gateway.Fails = false;
+        Gateway.Fails = false;
         await RunAsync(first);
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         await RunAsync(second);
 
-        Assert.Equal(expectedAnswers, _gateway.Sent.Count);
+        Assert.Equal(expectedAnswers, Gateway.Sent.Count);
         // A IA não considera como dito o que o cliente não recebeu.
-        Assert.All(_assistant.Requests.Last().History, message => Assert.Equal(MessageAuthor.Contact, message.Author));
+        Assert.All(Assistant.Requests.Last().History, message => Assert.Equal(MessageAuthor.Contact, message.Author));
     }
 
     [Fact]
     public async Task Late_notice_of_transfer_may_be_lost_but_the_broker_was_called()
     {
         var first = await ReceiveAsync("quero falar com o corretor");
-        _gateway.Fails = true;
+        Gateway.Fails = true;
         await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(first));
         var second = await ReceiveAsync("para de me mandar msg por favor");
 
-        _gateway.Fails = false;
+        Gateway.Fails = false;
         await RunAsync(first);
         await RunAsync(second);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(first));
     }
 
@@ -479,11 +456,11 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     public async Task Old_message_is_not_answered_and_goes_to_the_broker()
     {
         var job = await ReceiveAsync("oi");
-        _clock.Advance(TimeSpan.FromHours(24));
+        Clock.Advance(TimeSpan.FromHours(24));
 
         await RunAsync(job);
 
-        Assert.Empty(_gateway.Sent);
+        Assert.Empty(Gateway.Sent);
         Assert.Single(await MessagesAsync(job));
         Assert.Equal(ConversationControl.WaitingBroker, await ControlAsync(job));
         Assert.Contains("24 horas", (await HandoffAsync(job)).Summary);
@@ -495,8 +472,8 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     public async Task When_the_attempts_end_the_broker_is_called(bool assistantWorks)
     {
         var job = await ReceiveAsync("oi");
-        _gateway.Fails = true;
-        _assistant.BeforeReply = () => assistantWorks ? Task.CompletedTask : throw new HttpRequestException();
+        Gateway.Fails = true;
+        Assistant.BeforeReply = () => assistantWorks ? Task.CompletedTask : throw new HttpRequestException();
         await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(job));
 
         await UseHandlerAsync(handler => handler.GiveUpAsync(PayloadOf(job), CancellationToken));
@@ -510,12 +487,12 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
     public async Task Assistant_receives_only_the_data_of_this_broker()
     {
         var own = await AddPropertyAsync();
-        var other = await TestBroker.CreateAsync(_factory.Services);
+        var other = await TestBroker.CreateAsync(Factory.Services);
         await AddPropertyAsync(other.Id);
 
         await RunAsync(await ReceiveAsync("oi"));
 
-        Assert.Equal([own.Id], Assert.Single(_assistant.Requests).Properties.Select(property => property.Id));
+        Assert.Equal([own.Id], Assert.Single(Assistant.Requests).Properties.Select(property => property.Id));
     }
 
     [Fact]
@@ -527,144 +504,5 @@ public sealed class AnswerTests : IClassFixture<CrimoApiFactory>, IAsyncLifetime
         var error = Assert.ThrowsAny<Exception>(() => production.CreateClient());
 
         Assert.Contains("simulados", error.ToString());
-    }
-
-    private async Task<AnswerConversationJob> ReceiveAsync(string? body, MessageType type = MessageType.Text)
-    {
-        _clock.Advance(TimeSpan.FromSeconds(1));
-        PhoneNumber.TryParse("88999990001", out var phone);
-        var externalId = WhatsAppEvents.NewId();
-        await using var scope = _factory.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ConversationService>().ReceiveAsync(
-            new IncomingBatch(
-                _broker.PhoneNumberId,
-                [new IncomingMessage(externalId, new WhatsAppSender(null, phone, "Maria Exemplo"), type, body, _clock.GetUtcNow())]),
-            CancellationToken);
-
-        await using var context = TestDatabase.CreateContext();
-        var message = await context.Messages.SingleAsync(message => message.ExternalId == externalId, CancellationToken);
-        return new AnswerConversationJob(message.ConversationId, message.Id);
-    }
-
-    private Task RunAsync(AnswerConversationJob job)
-    {
-        _clock.Advance(TimeSpan.FromSeconds(1));
-        return UseHandlerAsync(handler => handler.HandleAsync(PayloadOf(job), CancellationToken));
-    }
-
-    private async Task UseHandlerAsync(Func<IJobHandler, Task> use)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        await use(scope.ServiceProvider.GetServices<IJobHandler>().Single(handler => handler.Type == AnswerConversationJob.Type));
-    }
-
-    private static JsonElement PayloadOf(AnswerConversationJob job) =>
-        JsonSerializer.SerializeToElement(job, JsonSerializerOptions.Web);
-
-    private async Task<Property> AddPropertyAsync(Guid? brokerId = null)
-    {
-        var property = Property.Create(
-            brokerId ?? _broker.Id,
-            new PropertyDetails("Residencial Exemplo", "Casa", "Bairro Exemplo", 100_000m, true, "2 quartos."),
-            _clock.GetUtcNow());
-        await using var context = TestDatabase.CreateContext();
-        context.Add(property);
-        await context.SaveChangesAsync(CancellationToken);
-        return property;
-    }
-
-    private async Task<Guid> ScheduleFollowUpAsync(AnswerConversationJob job)
-    {
-        await using var context = TestDatabase.CreateContext();
-        var conversation = await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken);
-        await using var scope = _factory.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<NextActionService>().CreateAsync(
-            _broker.Id, conversation.ContactId, NextActionType.FollowUp, _clock.GetUtcNow().AddDays(7), null, CancellationToken);
-        return conversation.ContactId;
-    }
-
-    private static async Task GiveControlAsync(AnswerConversationJob job, ConversationControl control)
-    {
-        await using var context = TestDatabase.CreateContext();
-        (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).GiveControlTo(control);
-        await context.SaveChangesAsync(CancellationToken);
-    }
-
-    private static async Task<ConversationControl> ControlAsync(AnswerConversationJob job)
-    {
-        await using var context = TestDatabase.CreateContext();
-        return (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).Control;
-    }
-
-    private static async Task<Handoff> HandoffAsync(AnswerConversationJob job)
-    {
-        await using var context = TestDatabase.CreateContext();
-        return await context.Handoffs.SingleAsync(handoff => handoff.ConversationId == job.ConversationId, CancellationToken);
-    }
-
-    private static async Task<AiRunOutcome> OutcomeAsync(AnswerConversationJob job) =>
-        Assert.Single(await OutcomesAsync(job));
-
-    private static async Task<List<AiRunOutcome>> OutcomesAsync(AnswerConversationJob job)
-    {
-        await using var context = TestDatabase.CreateContext();
-        return await context.AiRuns.Where(run => run.ConversationId == job.ConversationId)
-            .OrderBy(run => run.CreatedAt).Select(run => run.Outcome).ToListAsync(CancellationToken);
-    }
-
-    private async Task<List<(FactKind Kind, string Value, Guid? MessageId)>> FactsAsync(AnswerConversationJob job)
-    {
-        await using var context = TestDatabase.CreateContext();
-        var contactId = (await context.Conversations.SingleAsync(item => item.Id == job.ConversationId, CancellationToken)).ContactId;
-        var facts = await context.ContactFacts.Where(fact => fact.ContactId == contactId).ToListAsync(CancellationToken);
-        return [.. facts.OrderBy(fact => fact.Kind).Select(fact => (fact.Kind, fact.Value, fact.SourceMessageId))];
-    }
-
-    private static async Task<List<Message>> MessagesAsync(AnswerConversationJob job)
-    {
-        await using var context = TestDatabase.CreateContext();
-        return await context.Messages.Where(message => message.ConversationId == job.ConversationId)
-            .OrderBy(message => message.CreatedAt).ToListAsync(CancellationToken);
-    }
-
-    /// <summary>Responde como o simulador, a não ser que o teste diga outra coisa.</summary>
-    private sealed class TestAssistant(IAssistant simulator) : IAssistant
-    {
-        public ConcurrentQueue<AssistantRequest> Requests { get; } = [];
-
-        public Func<Task> BeforeReply { get; set; } = () => Task.CompletedTask;
-
-        public Func<AssistantRequest, AssistantReply>? Reply { get; set; }
-
-        public string Model => simulator.Model;
-
-        public string PromptVersion => simulator.PromptVersion;
-
-        public async Task<AssistantReply> ReplyAsync(AssistantRequest request, CancellationToken cancellationToken)
-        {
-            Requests.Enqueue(request);
-            await BeforeReply();
-            return Reply?.Invoke(request) ?? await simulator.ReplyAsync(request, cancellationToken);
-        }
-    }
-
-    private sealed class TestGateway : IWhatsAppGateway
-    {
-        public ConcurrentQueue<(string Id, string PhoneNumberId, WhatsAppRecipient Recipient, string Text)> Sent { get; } = [];
-
-        public bool Fails { get; set; }
-
-        public Task<string> SendTextAsync(
-            string phoneNumberId, WhatsAppRecipient recipient, string text, CancellationToken cancellationToken)
-        {
-            if (Fails)
-            {
-                throw new HttpRequestException();
-            }
-
-            var id = WhatsAppEvents.NewId();
-            Sent.Enqueue((id, phoneNumberId, recipient, text));
-            return Task.FromResult(id);
-        }
     }
 }
