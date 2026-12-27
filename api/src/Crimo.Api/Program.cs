@@ -8,6 +8,7 @@ using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
+using Crimo.Application.Notifications;
 using Crimo.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -37,6 +38,7 @@ builder.Services.AddScoped<MessageSender>();
 builder.Services.AddScoped<AiSettingsService>();
 builder.Services.AddScoped<IJobHandler, AnswerConversationHandler>();
 builder.Services.AddScoped<IJobHandler, SendMessageHandler>();
+builder.Services.AddScoped<IJobHandler, NotifyHandoffHandler>();
 builder.Services.AddScoped<KnowledgeService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);
