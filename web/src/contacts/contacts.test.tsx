@@ -172,7 +172,7 @@ test('telefone já cadastrado abre o cadastro atual', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
   expect(await screen.findByRole('heading', { name: 'Maria Exemplo' })).toBeInTheDocument()
-  expect(screen.getByRole('status')).toHaveTextContent('já estava cadastrado')
+  expect(screen.getByText(/já estava cadastrado/)).toHaveRole('status')
 })
 
 test('editar envia só o que mudou, e reabrir mostra o cadastro novo', async () => {

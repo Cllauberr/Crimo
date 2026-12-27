@@ -60,6 +60,14 @@ test('mostra a data, as atrasadas e as de hoje no horário de Fortaleza', async 
   expect(screen.queryByText(/transferidas/)).not.toBeInTheDocument()
 })
 
+test('cliente sem nome e sem telefone aparece como "Sem nome"', async () => {
+  const contact = { ...semNome, phone: null }
+  const day: Day = { ...emptyDay, actions: [{ contact, action: night, isOverdue: false }] }
+  openApp('/hoje', { ...session, 'GET /api/day': () => Response.json(day) })
+
+  expect((await sectionOf('Para hoje (1)')).getByRole('link')).toHaveTextContent('Sem nome')
+})
+
 test('as conversas transferidas ficam no topo', async () => {
   const handoff = {
     id: 'transferencia',
