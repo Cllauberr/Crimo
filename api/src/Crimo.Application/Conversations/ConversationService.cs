@@ -1,3 +1,4 @@
+using Crimo.Application.Jobs;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
@@ -5,7 +6,7 @@ using Crimo.Domain.Conversations;
 namespace Crimo.Application.Conversations;
 
 /// <summary>Recebe e lista as mensagens dos clientes (RF-001).</summary>
-public class ConversationService(IConversationRepository conversations, TimeProvider clock)
+public class ConversationService(IConversationRepository conversations, IJobQueue jobs, TimeProvider clock)
 {
     private const string WhatsAppSource = "WhatsApp";
 
@@ -60,7 +61,7 @@ public class ConversationService(IConversationRepository conversations, TimeProv
         }
 
         conversation.RegisterInbound(sentAt);
-        conversations.Add(new Message
+        var message = new Message
         {
             ConversationId = conversation.Id,
             Author = MessageAuthor.Contact,
@@ -70,7 +71,9 @@ public class ConversationService(IConversationRepository conversations, TimeProv
             Status = MessageStatus.Received,
             SentAt = sentAt,
             CreatedAt = now,
-        });
+        };
+        conversations.Add(message);
+        jobs.Add(AnswerConversationJob.Type, new AnswerConversationJob(conversation.Id, message.Id), now);
     }
 
     /// <summary>Procura pelo identificador do WhatsApp e depois pelo telefone (ADR-0008).</summary>
