@@ -1,4 +1,5 @@
 using Crimo.Api.Conversations;
+using Crimo.Domain.Conversations;
 using Crimo.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,8 @@ public class SimulateContactCommandTests(CrimoApiFactory factory) : IClassFixtur
         var contact = await context.Contacts.SingleAsync(item => item.BrokerId == broker.Id, CancellationToken);
         Assert.Equal(("Maria Exemplo", "+5588999990001"), (contact.Name, contact.Phone));
         var conversation = await context.Conversations.SingleAsync(item => item.ContactId == contact.Id, CancellationToken);
-        var message = await context.Messages.SingleAsync(item => item.ConversationId == conversation.Id, CancellationToken);
+        var message = await context.Messages.SingleAsync(
+            item => item.ConversationId == conversation.Id && item.Author == MessageAuthor.Contact, CancellationToken);
         Assert.Equal("Oi, tem casa?", message.Body);
     }
 
