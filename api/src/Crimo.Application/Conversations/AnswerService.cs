@@ -19,7 +19,7 @@ public class AnswerService(
     ContactService contacts,
     FactService facts,
     IAssistant assistant,
-    IWhatsAppGateway whatsApp,
+    MessageSender sender,
     TimeProvider clock)
 {
     public const string HandoffNotice = "Vou confirmar isso com o corretor, e ele responde por aqui.";
@@ -39,27 +39,31 @@ public class AnswerService(
     {
         await SendPendingRepliesAsync(job, cancellationToken);
 
-        var history = WithoutUnsent(await conversations.ListRecentAsync(job.ConversationId, HistoryLimit, cancellationToken));
+        var history = await ListHistoryAsync(job, cancellationToken);
 
-        if (!IsWaitingFor(job, history)
-            || await conversations.FindTargetAsync(job.ConversationId, cancellationToken) is not { } target)
+        if (await conversations.FindTargetAsync(job.ConversationId, cancellationToken) is not { } target
+            || !IsStillUseful(job, target, history, out var refusal))
         {
             return;
         }
 
-        var refusal = SendingPolicy.CheckReply(
-            MessageAuthor.Ai, target.Contact, target.Conversation, history[^1].CreatedAt, clock.GetUtcNow());
+        if (!target.IsAiEnabled)
+        {
+            await RecordAsync(job, Answer.TurnedOff, run: null, cancellationToken);
+            return;
+        }
 
-        var hasText = Unanswered(history).Any(message => !string.IsNullOrWhiteSpace(message.Body));
+        var unanswered = Unanswered(job, target.Conversation, history);
+        var hasText = unanswered.Any(message => !string.IsNullOrWhiteSpace(message.Body));
 
         // Com o corretor no comando, a IA ainda lê: guarda os fatos e obedece ao pedido para parar (MC-16).
-        if (refusal == SendingRefusal.ConsentRevoked || (refusal == SendingRefusal.AiNotInControl && !hasText))
+        if (refusal == SendingRefusal.AiNotInControl && !hasText)
         {
             return;
         }
 
         var (answer, run) = hasText
-            ? await AskAssistantAsync(target, history, cancellationToken)
+            ? await AskAssistantAsync(target, history, unanswered, cancellationToken)
             : (Answer.Media, null);
 
         // Fora da janela não dá para responder, e a IA não interpreta áudio nem imagem (RF-009). Nos dois casos ela
@@ -67,7 +71,7 @@ public class AnswerService(
         if (answer.Outcome != AiRunOutcome.ConsentRevoked)
         {
             answer = refusal == SendingRefusal.WindowClosed ? Answer.TooLate with { Facts = answer.Facts }
-                : Unanswered(history).Any(message => message.Type != MessageType.Text) ? WithMedia(answer)
+                : unanswered.Any(message => message.Type != MessageType.Text) ? WithMedia(answer)
                 : answer;
         }
 
@@ -85,31 +89,57 @@ public class AnswerService(
             return;
         }
 
-        var history = await conversations.ListRecentAsync(job.ConversationId, count: 1, cancellationToken);
+        var history = await ListHistoryAsync(job, cancellationToken);
         var failed = await conversations.FailPendingRepliesAsync(job.ConversationId, cancellationToken);
 
-        if (failed > 0 || IsWaitingFor(job, history))
+        if (failed > 0 || history.LastOrDefault()?.Id == job.MessageId)
         {
-            CallBroker(
-                target.Conversation, new HandoffRequest(HandoffReason.AiFailure, "A IA não conseguiu responder depois de várias tentativas."));
+            CallBroker(target.Conversation, target.IsAiEnabled ? Answer.Failed : Answer.TurnedOff.Handoff!);
         }
 
         await SaveAsync(cancellationToken);
     }
 
     /// <summary>
-    /// Só a mensagem mais nova pede resposta, e a resposta vale para todas as anteriores. Quem escreve em pedaços
-    /// recebe uma resposta só.
+    /// Só a mensagem mais nova do cliente pede resposta, e a resposta vale para todas as anteriores. Quem escreve em
+    /// pedaços recebe uma resposta só. Se o corretor já respondeu, a IA ainda lê enquanto ele está no comando.
     /// </summary>
-    private static bool IsWaitingFor(AnswerConversationJob job, IReadOnlyList<Message> history) =>
-        history.LastOrDefault()?.Id == job.MessageId;
+    private bool IsStillUseful(
+        AnswerConversationJob job, ConversationTarget target, IReadOnlyList<Message> history, out SendingRefusal? refusal)
+    {
+        refusal = null;
 
-    private static IEnumerable<Message> Unanswered(IReadOnlyList<Message> history) =>
-        history.Reverse().TakeWhile(message => message.Author == MessageAuthor.Contact);
+        if (history.LastOrDefault(message => message.Author != MessageAuthor.Broker) is not { } latest
+            || latest.Id != job.MessageId)
+        {
+            return false;
+        }
+
+        refusal = SendingPolicy.CheckReply(
+            MessageAuthor.Ai, target.Contact, target.Conversation, latest.CreatedAt, clock.GetUtcNow());
+
+        return refusal != SendingRefusal.ConsentRevoked
+            && (history[^1].Author != MessageAuthor.Broker || refusal == SendingRefusal.AiNotInControl);
+    }
+
+    /// <summary>
+    /// O que o cliente escreveu depois da última resposta e da devolução. A mensagem do próprio trabalho entra
+    /// sempre: ela pode ter chegado no instante em que o corretor devolvia a conversa, e ninguém a teria visto.
+    /// </summary>
+    private static List<Message> Unanswered(
+        AnswerConversationJob job, Conversation conversation, IReadOnlyList<Message> history) =>
+        [.. history
+            .Reverse()
+            .SkipWhile(message => message.Author == MessageAuthor.Broker)
+            .TakeWhile(message => message.Author == MessageAuthor.Contact)
+            .Where(message => message.Id == job.MessageId
+                || conversation.ReturnedToAiAt is not { } returnedAt
+                || message.CreatedAt > returnedAt)];
 
     /// <summary>O que o cliente não recebeu não faz parte da conversa, nem conta como resposta.</summary>
-    private static IReadOnlyList<Message> WithoutUnsent(IReadOnlyList<Message> history) =>
-        [.. history.Where(message => message.Author == MessageAuthor.Contact || message.Status != MessageStatus.Failed)];
+    private async Task<IReadOnlyList<Message>> ListHistoryAsync(
+        AnswerConversationJob job, CancellationToken cancellationToken) =>
+        [.. (await conversations.ListRecentAsync(job.ConversationId, HistoryLimit, cancellationToken)).Where(message => message.Author == MessageAuthor.Contact || message.Status != MessageStatus.Failed)];
 
     /// <summary>
     /// Quem recusou e voltou a escrever começa outra conversa. O pedido para parar ficou sem resposta de propósito,
@@ -121,12 +151,16 @@ public class AnswerService(
             : history;
 
     private async Task<(Answer, AiRun)> AskAssistantAsync(
-        ConversationTarget target, IReadOnlyList<Message> history, CancellationToken cancellationToken)
+        ConversationTarget target,
+        IReadOnlyList<Message> history,
+        List<Message> unanswered,
+        CancellationToken cancellationToken)
     {
         var brokerId = target.Contact.BrokerId;
         var request = new AssistantRequest(
             BrokerCalendar.DayOf(clock.GetUtcNow()),
-            [.. WithoutHandledRefusal(target.Contact, history).Select(AssistantMessage.From)],
+            [.. WithoutHandledRefusal(target.Contact, history)
+                .Select(message => AssistantMessage.From(message, needsAnswer: unanswered.Contains(message)))],
             [.. (await contactRepository.ListFactsAsync(target.Contact.Id, cancellationToken))
                 .Select(fact => new KnownFact(fact.Kind, fact.Value))],
             await knowledge.ListPropertiesAsync(brokerId, cancellationToken),
@@ -196,16 +230,17 @@ public class AnswerService(
         }
 
         var now = clock.GetUtcNow();
-        var latest = await conversations.ListRecentAsync(job.ConversationId, count: 1, cancellationToken);
-        var refusal = latest.Count == 0
-            ? null
-            : SendingPolicy.CheckReply(MessageAuthor.Ai, target.Contact, target.Conversation, latest[^1].CreatedAt, now);
 
-        if (!IsWaitingFor(job, latest) || refusal == SendingRefusal.ConsentRevoked)
+        if (!IsStillUseful(job, target, await ListHistoryAsync(job, cancellationToken), out var refusal))
         {
             AddRun(AiRunOutcome.Discarded);
             await SaveAsync(cancellationToken);
             return false;
+        }
+
+        if (!target.IsAiEnabled && answer.Outcome != AiRunOutcome.ConsentRevoked)
+        {
+            answer = Answer.TurnedOff with { Facts = answer.Facts };
         }
 
         var isReadOnly = refusal == SendingRefusal.AiNotInControl;
@@ -289,20 +324,13 @@ public class AnswerService(
                 return;
             }
 
-            if (target is null || refusal is not null)
+            if (target is null || refusal is not null || !target.IsAiEnabled)
             {
                 await GiveUpAsync(job, cancellationToken);
                 return;
             }
 
-            var externalId = await whatsApp.SendTextAsync(
-                target.PhoneNumberId ?? throw new InvalidOperationException("O corretor não tem número do WhatsApp."),
-                new WhatsAppRecipient(target.Contact.WhatsAppUserId, target.Contact.Phone),
-                reply.Body!,
-                cancellationToken);
-
-            // Já saiu: nem o desligamento do servidor pode impedir que isso fique registrado.
-            await conversations.MarkSentAsync(reply.Id, externalId, CancellationToken.None);
+            await sender.SendAsync(target, reply, cancellationToken);
         }
     }
 
@@ -333,6 +361,13 @@ public class AnswerService(
 
         public static readonly Answer TooLate = CallBroker(
             HandoffReason.AiFailure, "Ficou mais de 24 horas sem resposta. Agora só cabe um modelo aprovado.");
+
+        /// <summary>Com a IA desligada nada sai, e a mensagem entra na lista do dia (UC-001).</summary>
+        public static readonly Answer TurnedOff = new(
+            Text: null, new HandoffRequest(HandoffReason.AiDisabled, "Escreveu com a IA desligada."), AiRunOutcome.Discarded);
+
+        public static readonly HandoffRequest Failed = new(
+            HandoffReason.AiFailure, "A IA não conseguiu responder depois de várias tentativas.");
 
         private static Answer CallBroker(HandoffReason reason, string summary) =>
             new(HandoffNotice, new HandoffRequest(reason, summary), AiRunOutcome.Blocked);

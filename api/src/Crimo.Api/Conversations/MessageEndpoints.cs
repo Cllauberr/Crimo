@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.Security.Claims;
 using Crimo.Api.Auth;
+using Crimo.Api.Contacts;
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Domain.Conversations;
@@ -17,10 +19,62 @@ public record MessageResponse(
 
 public record MessagePageResponse(IReadOnlyList<MessageResponse> Items, Guid? NextCursor);
 
+public record MessageSendRequest(
+    [property: Required(ErrorMessage = "Escreva a mensagem.")]
+    [property: MaxLength(MessageSendRequest.BodyMaxLength, ErrorMessage = "Mensagem longa demais.")]
+    [property: PlainText(allowLineBreaks: true)]
+    string? Body)
+{
+    /// <summary>Limite do WhatsApp para texto.</summary>
+    public const int BodyMaxLength = 4096;
+}
+
+public record ControlChangeRequest(
+    [property: AllowedValues(ConversationControl.Ai, ConversationControl.Broker, ErrorMessage = "Informe quem fica com a conversa.")]
+    ConversationControl? Control);
+
 public static class MessageEndpoints
 {
-    public static void MapMessageEndpoints(this IEndpointRouteBuilder routes) =>
+    public static void MapMessageEndpoints(this IEndpointRouteBuilder routes)
+    {
         routes.MapGet("/api/contacts/{contactId:guid}/messages", ListAsync);
+        routes.MapPost("/api/contacts/{contactId:guid}/messages", SendAsync);
+        routes.MapPut("/api/contacts/{contactId:guid}/control", ChangeControlAsync);
+    }
+
+    private static async Task<IResult> SendAsync(
+        Guid contactId,
+        MessageSendRequest request,
+        ClaimsPrincipal user,
+        BrokerConversationService service,
+        CancellationToken cancellationToken) =>
+        ToResponse(await service.SendAsync(user.GetBrokerId(), contactId, request.Body!.Trim(), cancellationToken));
+
+    private static async Task<IResult> ChangeControlAsync(
+        Guid contactId,
+        ControlChangeRequest request,
+        ClaimsPrincipal user,
+        BrokerConversationService service,
+        CancellationToken cancellationToken) =>
+        ToResponse(await service.ChangeControlAsync(
+            user.GetBrokerId(), contactId, giveToAi: request.Control == ConversationControl.Ai, cancellationToken));
+
+    private static IResult ToResponse(BrokerActionResult result) => result switch
+    {
+        BrokerActionResult.MessageQueued queued => TypedResults.Accepted((string?)null, MessageResponse.From(queued.Message)),
+        BrokerActionResult.ControlChanged changed => TypedResults.Ok(
+            ConversationResponse.From(changed.Conversation, changed.OpenHandoff)),
+        BrokerActionResult.NotFound => TypedResults.NotFound(),
+        BrokerActionResult.NoConversation => TypedResults.Problem(
+            title: "Este cliente ainda não escreveu.",
+            detail: "A conversa começa quando ele mandar a primeira mensagem.",
+            statusCode: StatusCodes.Status409Conflict),
+        BrokerActionResult.WindowClosed => TypedResults.Problem(
+            title: "Passaram 24 horas da última mensagem do cliente.",
+            detail: "O WhatsApp só permite texto livre dentro desse prazo.",
+            statusCode: StatusCodes.Status409Conflict),
+        _ => throw new UnreachableException(),
+    };
 
     private static async Task<Results<Ok<MessagePageResponse>, NotFound>> ListAsync(
         Guid contactId,

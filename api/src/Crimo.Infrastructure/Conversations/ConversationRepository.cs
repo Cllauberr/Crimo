@@ -80,6 +80,12 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
             .Where(message => message.ExternalId == externalId && replaced.Contains(message.Status))
             .ExecuteUpdateAsync(message => message.SetProperty(item => item.Status, status), cancellationToken);
 
+    public Task<Guid?> FindIdAsync(Guid contactId, CancellationToken cancellationToken) =>
+        context.Conversations
+            .Where(conversation => conversation.ContactId == contactId)
+            .Select(conversation => (Guid?)conversation.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<ConversationTarget?> FindTargetAsync(Guid conversationId, CancellationToken cancellationToken) =>
         TargetOf(conversationId).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
 
@@ -139,6 +145,11 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
                     .SetProperty(item => item.Status, MessageStatus.Sent),
                 cancellationToken);
 
+    public Task MarkFailedAsync(Guid messageId, CancellationToken cancellationToken) =>
+        context.Messages
+            .Where(message => message.Id == messageId && message.Status == MessageStatus.Queued)
+            .ExecuteUpdateAsync(message => message.SetProperty(item => item.Status, MessageStatus.Failed), cancellationToken);
+
     public Task<int> FailPendingRepliesAsync(Guid conversationId, CancellationToken cancellationToken) =>
         context.Messages
             .Where(message => message.ConversationId == conversationId
@@ -176,5 +187,9 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
         join contact in context.Contacts on conversation.ContactId equals contact.Id
         join broker in context.Users on contact.BrokerId equals broker.Id
         where conversation.Id == conversationId
-        select new ConversationTarget(contact, conversation, broker.WhatsAppPhoneNumberId);
+        select new ConversationTarget(
+            contact,
+            conversation,
+            broker.WhatsAppPhoneNumberId,
+            !context.AiSettings.Any(settings => settings.BrokerId == broker.Id && !settings.IsEnabled));
 }

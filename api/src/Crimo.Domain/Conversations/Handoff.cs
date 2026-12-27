@@ -17,4 +17,6 @@ public class Handoff
     public required DateTimeOffset OpenedAt { get; init; }
 
     public DateTimeOffset? ResolvedAt { get; private set; }
+
+    public void Resolve(DateTimeOffset now) => ResolvedAt = now;
 }

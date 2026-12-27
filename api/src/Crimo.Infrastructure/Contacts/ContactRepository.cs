@@ -16,6 +16,9 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
         context.Contacts.SingleOrDefaultAsync(
             contact => contact.BrokerId == brokerId && contact.Id == contactId, cancellationToken);
 
+    public Task<bool> ExistsAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken) =>
+        context.Contacts.AnyAsync(contact => contact.BrokerId == brokerId && contact.Id == contactId, cancellationToken);
+
     public async Task<Contact?> FindForUpdateAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken)
     {
         await context.Database.BeginTransactionAsync(cancellationToken);

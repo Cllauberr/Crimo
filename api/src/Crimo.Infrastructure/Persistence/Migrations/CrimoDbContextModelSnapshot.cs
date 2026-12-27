@@ -374,6 +374,22 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("ai_run", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Conversations.AiSettings", b =>
+                {
+                    b.Property<Guid>("BrokerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broker_id");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.HasKey("BrokerId")
+                        .HasName("pk_ai_settings");
+
+                    b.ToTable("ai_settings", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -397,6 +413,10 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastInboundAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_inbound_at");
+
+                    b.Property<DateTimeOffset?>("ReturnedToAiAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("returned_to_ai_at");
 
                     b.HasKey("Id")
                         .HasName("pk_conversation");
@@ -930,6 +950,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ai_run_conversations_conversation_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Conversations.AiSettings", b =>
+                {
+                    b.HasOne("Crimo.Infrastructure.Identity.Broker", null)
+                        .WithOne()
+                        .HasForeignKey("Crimo.Domain.Conversations.AiSettings", "BrokerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_settings_asp_net_users_broker_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>

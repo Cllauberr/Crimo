@@ -33,6 +33,7 @@ public static class DependencyInjection
 
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IAiSettingsRepository, AiSettingsRepository>();
         services.AddScoped<IKnowledgeRepository, KnowledgeRepository>();
 
         services.AddSingleton<IWhatsAppGateway, SimulatedWhatsAppGateway>();

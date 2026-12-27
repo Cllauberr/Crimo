@@ -8,6 +8,8 @@ public interface IContactRepository
 {
     Task<Contact?> FindAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken);
 
+    Task<bool> ExistsAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Trava o cliente até <see cref="TrySaveAsync"/> ou o fim do pedido. Use quando a mudança depende
     /// do valor atual: outro pedido para o mesmo cliente espera a vez.
