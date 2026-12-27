@@ -16,15 +16,40 @@ type BatchFormProps = {
 export function BatchForm({ candidates, start, more }: BatchFormProps) {
   const [marked, setMarked] = useState<string[]>([])
   const [isConfirming, setIsConfirming] = useState(false)
+  /** Quantas vezes a escolha inteira saiu da lista durante a confirmação. */
+  const [lostChoices, setLostChoices] = useState(0)
   const review = useRef<HTMLButtonElement>(null)
+  const instructions = useRef<HTMLParagraphElement>(null)
+  const isSending = useRef(false)
   // A lista pode mudar com a tela aberta: quem saiu dela ou não pode mais receber deixa de contar.
   const chosen = candidates
     .filter(({ contact, canSend }) => canSend && marked.includes(contact.id))
     .map(({ contact }) => contact.id)
   const isFull = chosen.length >= maxBatchSize
+  // Durante o envio a lista também esvazia, mas aí o foco vai para o andamento.
+  if (isConfirming && chosen.length === 0 && !start.isPending) {
+    setIsConfirming(false)
+    setLostChoices(lostChoices + 1)
+  }
+
+  useEffect(() => {
+    if (lostChoices > 0) instructions.current?.focus()
+  }, [lostChoices])
 
   function toggle(id: string) {
     setMarked(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
+  }
+
+  function send() {
+    // Dois toques no mesmo instante: o segundo seria recusado e diria que ninguém recebeu.
+    if (isSending.current) return
+    isSending.current = true
+    start.mutate(chosen, {
+      onSettled: () => {
+        isSending.current = false
+        setIsConfirming(false)
+      },
+    })
   }
 
   function close() {
@@ -35,7 +60,9 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
 
   return (
     <>
-      <p>Escolha até {maxBatchSize} clientes por vez.</p>
+      <p ref={instructions} tabIndex={-1}>
+        Escolha até {maxBatchSize} clientes por vez.
+      </p>
       <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
         {candidates.map(({ contact, lastTopic, canSend, obstacle }) => {
           const name = contact.name ?? 'Sem nome'
@@ -74,11 +101,7 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
         <Confirmation
           count={chosen.length}
           isSending={start.isPending}
-          onSend={() =>
-            start.mutate(chosen, {
-              onSettled: () => setIsConfirming(false),
-            })
-          }
+          onSend={send}
           onClose={close}
         />
       ) : (

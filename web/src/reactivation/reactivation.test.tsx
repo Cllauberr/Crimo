@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import type { Contact } from '../contacts/contacts'
@@ -89,7 +89,11 @@ test('só envia depois de confirmar, e para quem foi escolhido', async () => {
 
   expect(screen.getByRole('heading', { name: 'Enviar mensagem para 1 cliente?' })).toHaveFocus()
   expect(await sentTo(requests)).toEqual([])
-  await userEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+  const send = screen.getByRole('button', { name: 'Enviar' })
+  act(() => {
+    fireEvent.click(send)
+    fireEvent.click(send)
+  })
 
   expect(await screen.findByText(/Envio em andamento\. Mensagens enviadas: 0 de 1\./)).toBeVisible()
   expect(await sentTo(requests)).toEqual([{ contactIds: [maria.contact.id] }])
@@ -114,6 +118,23 @@ test('voltar da confirmação não envia e mantém a escolha', async () => {
   )
   expect(screen.getByRole('checkbox', { name: 'Maria Exemplo' })).toBeChecked()
   expect(await sentTo(requests)).toEqual([])
+})
+
+test('se a escolhida sai da lista durante a confirmação, dá para escolher de novo', async () => {
+  let items = [maria, joao]
+  const { queryClient } = openApp(
+    '/clientes/antigos',
+    lists(() => items),
+  )
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Maria Exemplo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Retomar 1 cliente' }))
+
+  items = [joao]
+  await act(() => queryClient.invalidateQueries({ queryKey: ['reactivation'] }))
+
+  await waitFor(() => expect(screen.getByText('Escolha até 20 clientes por vez.')).toHaveFocus())
+  await userEvent.click(screen.getByRole('checkbox', { name: 'João Exemplo' }))
+  expect(screen.getByRole('button', { name: 'Retomar 1 cliente' })).toBeEnabled()
 })
 
 test('com 20 escolhidos, os outros ficam travados', async () => {
