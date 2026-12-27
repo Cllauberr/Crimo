@@ -15,6 +15,8 @@ internal class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(message => message.Type).HasConversion<string>().HasMaxLength(20);
         builder.Property(message => message.Status).HasConversion<string>().HasMaxLength(20);
         builder.HasOne<Conversation>().WithMany().HasForeignKey(message => message.ConversationId);
+        builder.HasOne<AiRun>().WithMany().HasForeignKey(message => message.AiRunId);
+        builder.Ignore(message => message.IsPendingReply);
         builder.HasIndex(message => new { message.ConversationId, message.SentAt });
         builder.HasIndex(message => message.ExternalId).IsUnique();
     }

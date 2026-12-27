@@ -10,6 +10,9 @@ public class ConversationService(IConversationRepository conversations, IJobQueu
 {
     private const string WhatsAppSource = "WhatsApp";
 
+    /// <summary>Muita gente escreve em pedaços: a IA espera um pouco para responder a tudo de uma vez (Hipótese).</summary>
+    private static readonly TimeSpan AnswerDelay = TimeSpan.FromSeconds(4);
+
     /// <summary>Grava tudo ou nada. Repetir o mesmo lote não duplica mensagem nem cliente (RNF-001).</summary>
     public async Task<ReceiveResult> ReceiveAsync(IncomingBatch batch, CancellationToken cancellationToken)
     {
@@ -83,7 +86,7 @@ public class ConversationService(IConversationRepository conversations, IJobQueu
             CreatedAt = now,
         };
         conversations.Add(message);
-        jobs.Add(AnswerConversationJob.Type, new AnswerConversationJob(conversation.Id, message.Id), now);
+        jobs.Add(AnswerConversationJob.Type, new AnswerConversationJob(conversation.Id, message.Id), now + AnswerDelay);
     }
 
     /// <summary>Procura pelo identificador do WhatsApp e depois pelo telefone (ADR-0008).</summary>

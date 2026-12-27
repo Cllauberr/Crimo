@@ -80,6 +80,59 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
             .Where(message => message.ExternalId == externalId && replaced.Contains(message.Status))
             .ExecuteUpdateAsync(message => message.SetProperty(item => item.Status, status), cancellationToken);
 
+    public Task<ConversationTarget?> FindTargetAsync(Guid conversationId, CancellationToken cancellationToken) =>
+        TargetOf(conversationId).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<ConversationTarget?> LockTargetAsync(Guid conversationId, CancellationToken cancellationToken)
+    {
+        await context.Database.BeginTransactionAsync(cancellationToken);
+
+        // Na mesma ordem do recebimento, primeiro o corretor e depois o cliente, para um não travar o outro.
+        await context.Database.ExecuteSqlAsync(
+            $"""
+            SELECT 1 FROM broker WHERE id =
+                (SELECT contact.broker_id FROM conversation JOIN contact ON contact.id = contact_id WHERE conversation.id = {conversationId})
+            FOR NO KEY UPDATE
+            """,
+            cancellationToken);
+        await context.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM contact WHERE id = (SELECT contact_id FROM conversation WHERE id = {conversationId}) FOR UPDATE",
+            cancellationToken);
+
+        return await TargetOf(conversationId).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Message>> ListRecentAsync(
+        Guid conversationId, int count, CancellationToken cancellationToken)
+    {
+        var newestFirst = await context.Messages.AsNoTracking()
+            .Where(message => message.ConversationId == conversationId)
+            .OrderByDescending(message => message.CreatedAt)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+        return [.. newestFirst.AsEnumerable().Reverse()];
+    }
+
+    public Task MarkSentAsync(Guid messageId, string externalId, CancellationToken cancellationToken) =>
+        context.Messages
+            .Where(message => message.Id == messageId)
+            .ExecuteUpdateAsync(
+                message => message
+                    .SetProperty(item => item.ExternalId, externalId)
+                    .SetProperty(item => item.Status, MessageStatus.Sent),
+                cancellationToken);
+
+    public Task<int> FailPendingRepliesAsync(Guid conversationId, CancellationToken cancellationToken) =>
+        context.Messages
+            .Where(message => message.ConversationId == conversationId
+                && message.Author == MessageAuthor.Ai
+                && message.Type == MessageType.Text
+                && message.Status == MessageStatus.Queued)
+            .ExecuteUpdateAsync(message => message.SetProperty(item => item.Status, MessageStatus.Failed), cancellationToken);
+
+    public void Add(AiRun run) => context.AiRuns.Add(run);
+
     public void Add(Contact contact) => context.Contacts.Add(contact);
 
     public void Add(NextAction action) => context.NextActions.Add(action);
@@ -99,4 +152,11 @@ internal class ConversationRepository(CrimoDbContext context) : IConversationRep
 
     public Task CommitAsync(CancellationToken cancellationToken) =>
         context.Database.CommitTransactionAsync(cancellationToken);
+
+    private IQueryable<ConversationTarget> TargetOf(Guid conversationId) =>
+        from conversation in context.Conversations
+        join contact in context.Contacts on conversation.ContactId equals contact.Id
+        join broker in context.Users on contact.BrokerId equals broker.Id
+        where conversation.Id == conversationId
+        select new ConversationTarget(contact, conversation, broker.WhatsAppPhoneNumberId);
 }

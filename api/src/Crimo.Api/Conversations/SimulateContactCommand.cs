@@ -18,7 +18,7 @@ public static class SimulateContactCommand
     public const string Name = "simular-cliente";
 
     private const string SimulatedNumberPrefix = "simulado-";
-    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan AnswerPolling = TimeSpan.FromMilliseconds(250);
 
     /// <param name="api">Fala com a API, que precisa estar rodando em outro terminal.</param>
@@ -38,7 +38,7 @@ public static class SimulateContactCommand
 
         if (await FindNumberAsync(services, email) is not { } phoneNumberId)
         {
-            return await FailAsync(output, "Corretor não encontrado, ou já ligado a um número real do WhatsApp.");
+            return await FailAsync(output, "Corretor não encontrado, já ligado a um número real do WhatsApp ou impossível de ligar ao simulado.");
         }
 
         var name = await AskAsync("Nome do cliente fictício: ", input, output);
@@ -78,7 +78,11 @@ public static class SimulateContactCommand
         if (broker.WhatsAppPhoneNumberId is null)
         {
             broker.WhatsAppPhoneNumberId = $"{SimulatedNumberPrefix}{broker.Id:N}";
-            await users.UpdateAsync(broker);
+
+            if (!(await users.UpdateAsync(broker)).Succeeded)
+            {
+                return null;
+            }
         }
 
         return broker.WhatsAppPhoneNumberId.StartsWith(SimulatedNumberPrefix, StringComparison.Ordinal)

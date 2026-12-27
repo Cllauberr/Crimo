@@ -12,11 +12,23 @@ public static class SendingPolicy
     public static SendingRefusal? CheckReply(
         MessageAuthor author, Contact contact, Conversation conversation, DateTimeOffset now)
     {
-        if (IsAiOutOfControl(author, conversation))
-        {
-            return SendingRefusal.AiNotInControl;
-        }
+        return IsAiOutOfControl(author, conversation)
+            ? SendingRefusal.AiNotInControl
+            : CheckWindow(author, contact, conversation, now);
+    }
 
+    /// <summary>
+    /// Resposta da IA que ficou por enviar. Enquanto se espera o corretor ela ainda vale, porque pode ser o próprio
+    /// aviso de que ele foi chamado; depois que ele assume, não.
+    /// </summary>
+    public static SendingRefusal? CheckPendingReply(Contact contact, Conversation conversation, DateTimeOffset now) =>
+        conversation.Control == ConversationControl.Broker
+            ? SendingRefusal.AiNotInControl
+            : CheckWindow(MessageAuthor.Ai, contact, conversation, now);
+
+    private static SendingRefusal? CheckWindow(
+        MessageAuthor author, Contact contact, Conversation conversation, DateTimeOffset now)
+    {
         if (!conversation.IsWindowOpen(now))
         {
             return SendingRefusal.WindowClosed;

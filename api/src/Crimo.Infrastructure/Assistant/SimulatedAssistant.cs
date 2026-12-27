@@ -63,6 +63,10 @@ internal class SimulatedAssistant : IAssistant
         ("ganho 2500", FactKind.DeclaredIncome, "R$ 2.500"),
     ];
 
+    public string Model => "simulado";
+
+    public string PromptVersion => "1";
+
     public Task<AssistantReply> ReplyAsync(AssistantRequest request, CancellationToken cancellationToken)
     {
         var text = string.Join(' ', Unanswered(request).Select(TextOf));
@@ -87,6 +91,11 @@ internal class SimulatedAssistant : IAssistant
         var text = string.Join(' ', request.History.Select(TextOf));
         var property = request.Properties.FirstOrDefault(property =>
             text.Contains(SearchText.From(property.Name), StringComparison.Ordinal));
+
+        if (property is { IsAvailable: false })
+        {
+            return Say($"{property.Name} não está disponível no momento. Quer ver outra opção?") with { Sources = [property.Id] };
+        }
 
         return property is null
             ? null

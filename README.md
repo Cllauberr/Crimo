@@ -42,19 +42,19 @@ dotnet run --project src/Crimo.Api -- criar-corretor
 
 ### Conversar como um cliente fictício
 
-Nenhuma mensagem sai do computador: o WhatsApp é simulado. Só na primeira vez, na pasta `api`, invente um segredo, que assina as mensagens recebidas:
+Nenhuma mensagem sai do computador: o WhatsApp e a IA são simulados. Só na primeira vez, na pasta `api`, invente um segredo, que assina as mensagens recebidas:
 
 ```
 dotnet user-secrets set "WhatsApp:AppSecret" "<um texto qualquer>" --project src/Crimo.Api
 ```
 
-Com a API rodando em outro terminal, comece a conversa e responda às perguntas. O cliente e as mensagens aparecem no sistema:
+Com a API rodando em outro terminal, comece a conversa e responda às perguntas. O cliente e as mensagens aparecem no sistema, e a IA simulada responde em alguns segundos. Ela conhece só algumas frases, como "oi", "quanto custa" com o nome de um imóvel cadastrado e "me chama daqui a 2 meses"; o resto vai para o corretor, e aí ela para de responder:
 
 ```
 dotnet run --no-build --project src/Crimo.Api -- simular-cliente
 ```
 
-Sem `WhatsApp:AppSecret`, a API recusa com 401 toda mensagem recebida. O `WhatsApp:VerifyToken` só será usado para registrar o endereço na Meta. Lá, ligue o número ao corretor antes de ativar o recebimento: mensagem para número desconhecido não é guardada.
+Enquanto o WhatsApp e a IA forem simulados, a API só inicia em desenvolvimento. Sem `WhatsApp:AppSecret`, ela recusa com 401 toda mensagem recebida. O `WhatsApp:VerifyToken` só será usado para registrar o endereço na Meta. Lá, ligue o número ao corretor antes de ativar o recebimento: mensagem para número desconhecido não é guardada.
 
 ### Rodar os testes
 

@@ -5,6 +5,7 @@ using Crimo.Api.Conversations;
 using Crimo.Api.Knowledge;
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
+using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
 using Crimo.Infrastructure;
 
@@ -28,6 +29,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<NextActionService>();
 builder.Services.AddScoped<ConversationService>();
+builder.Services.AddScoped<AnswerService>();
+builder.Services.AddScoped<IJobHandler, AnswerConversationHandler>();
 builder.Services.AddScoped<KnowledgeService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);

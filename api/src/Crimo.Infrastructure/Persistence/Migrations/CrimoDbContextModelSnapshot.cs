@@ -273,6 +273,59 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("stage_change", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Conversations.AiRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("prompt_version");
+
+                    b.PrimitiveCollection<Guid[]>("UsedSources")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("used_sources");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_run");
+
+                    b.HasIndex("ConversationId")
+                        .HasDatabaseName("ix_ai_run_conversation_id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_ai_run_created_at");
+
+                    b.ToTable("ai_run", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -312,6 +365,10 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("AiRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ai_run_id");
 
                     b.Property<string>("Author")
                         .IsRequired()
@@ -353,6 +410,9 @@ namespace Crimo.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_message");
+
+                    b.HasIndex("AiRunId")
+                        .HasDatabaseName("ix_message_ai_run_id");
 
                     b.HasIndex("ExternalId")
                         .IsUnique()
@@ -758,6 +818,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_stage_change_contact_contact_id");
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Conversations.AiRun", b =>
+                {
+                    b.HasOne("Crimo.Domain.Conversations.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_run_conversations_conversation_id");
+                });
+
             modelBuilder.Entity("Crimo.Domain.Conversations.Conversation", b =>
                 {
                     b.HasOne("Crimo.Domain.Contacts.Contact", null)
@@ -770,6 +840,11 @@ namespace Crimo.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Crimo.Domain.Conversations.Message", b =>
                 {
+                    b.HasOne("Crimo.Domain.Conversations.AiRun", null)
+                        .WithMany()
+                        .HasForeignKey("AiRunId")
+                        .HasConstraintName("fk_message_ai_run_ai_run_id");
+
                     b.HasOne("Crimo.Domain.Conversations.Conversation", null)
                         .WithMany()
                         .HasForeignKey("ConversationId")
