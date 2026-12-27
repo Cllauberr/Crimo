@@ -17,7 +17,11 @@ export function useLogin() {
 
   return useMutation({
     mutationFn: login,
-    onSuccess: (session) => queryClient.setQueryData(sessionKey, session),
+    onSuccess: async (session) => {
+      // Uma conferência feita antes do login pode responder só agora, dizendo que ninguém entrou.
+      await queryClient.cancelQueries({ queryKey: sessionKey })
+      queryClient.setQueryData(sessionKey, session)
+    },
   })
 }
 

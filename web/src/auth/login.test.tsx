@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
-import { expect, test, vi } from 'vitest'
+import { MemoryRouter, useLocation } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+import { createQueryClient } from '../api/queryClient'
 import { App } from '../App'
 
 const session = {
@@ -24,17 +25,30 @@ function openApp(path: string, answers: Answers) {
     if (!answer) throw new Error(`Sem resposta para ${request.method} ${request.url}`)
     return answer()
   })
+  const queryClient = createQueryClient()
+  queryClient.setDefaultOptions({
+    ...queryClient.getDefaultOptions(),
+    queries: { ...queryClient.getDefaultOptions().queries, retry: false },
+  })
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <App />
+        <CurrentAddress />
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  return requests
+  return { requests, queryClient }
 }
+
+function CurrentAddress() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="address">{pathname + search}</output>
+}
+
+afterEach(() => {
+  window.dispatchEvent(new Event('online'))
+})
 
 async function fillAndSubmit() {
   await userEvent.type(await screen.findByLabelText('E-mail'), 'corretor@exemplo.test')
@@ -50,7 +64,7 @@ test('sem login, a tela interna leva para a entrada', async () => {
 })
 
 test('com e-mail e senha certos, abre a tela de hoje', async () => {
-  const requests = openApp('/hoje', {
+  const { requests } = openApp('/hoje', {
     'GET /api/auth/me': loggedOut,
     'POST /api/auth/login': loggedIn,
   })
@@ -107,6 +121,7 @@ test('erro de um campo aparece junto dele', async () => {
 test.each([
   ['sem internet', () => Promise.reject(new TypeError('Failed to fetch')), /Sem conexão/],
   ['com a API fora do ar', () => new Response('', { status: 502 }), /não respondeu/],
+  ['com resposta que não é da API', () => new Response('<html>'), /não respondeu/],
 ])('%s, a entrada explica o que houve', async (_, answer, message) => {
   openApp('/entrar', { 'GET /api/auth/me': loggedOut, 'POST /api/auth/login': answer })
 
@@ -129,7 +144,7 @@ test('falha ao conferir a sessão permite tentar de novo', async () => {
 })
 
 test('sair envia o código de proteção e volta para a entrada', async () => {
-  const requests = openApp('/hoje', {
+  const { requests } = openApp('/hoje', {
     'GET /api/auth/me': loggedIn,
     'POST /api/auth/logout': () => new Response(null, { status: 204 }),
   })
@@ -147,4 +162,84 @@ test('mostrar senha revela o que foi digitado', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
 
   expect(password).toHaveAttribute('type', 'text')
+})
+
+test('com o celular offline, entrar avisa em vez de ficar esperando', async () => {
+  openApp('/entrar', {
+    'GET /api/auth/me': loggedOut,
+    'POST /api/auth/login': () => Promise.reject(new TypeError('Failed to fetch')),
+  })
+  await screen.findByLabelText('E-mail')
+  window.dispatchEvent(new Event('offline'))
+
+  await fillAndSubmit()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Sem conexão/)
+  expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
+})
+
+test('com o celular offline, sair avisa que a sessão continua aberta', async () => {
+  openApp('/hoje', {
+    'GET /api/auth/me': loggedIn,
+    'POST /api/auth/logout': () => Promise.reject(new TypeError('Failed to fetch')),
+  })
+  const logout = await screen.findByRole('button', { name: 'Sair' })
+  window.dispatchEvent(new Event('offline'))
+
+  await userEvent.click(logout)
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Sem conexão/)
+  expect(screen.getByRole('heading', { name: 'Hoje' })).toBeInTheDocument()
+})
+
+test('resposta atrasada da conferência não tira quem acabou de entrar', async () => {
+  let answerLate: (response: Response) => void = () => {}
+  openApp('/entrar', {
+    'GET /api/auth/me': () => new Promise<Response>((resolve) => (answerLate = resolve)),
+    'POST /api/auth/login': loggedIn,
+  })
+  await fillAndSubmit()
+  await screen.findByRole('heading', { name: 'Hoje' })
+
+  answerLate(loggedOut())
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  expect(screen.getByRole('heading', { name: 'Hoje' })).toBeInTheDocument()
+})
+
+test('depois de entrar, volta ao endereço pedido', async () => {
+  openApp('/hoje?filtro=novos', {
+    'GET /api/auth/me': loggedOut,
+    'POST /api/auth/login': loggedIn,
+  })
+
+  await fillAndSubmit()
+
+  await screen.findByRole('heading', { name: 'Hoje' })
+  expect(screen.getByTestId('address')).toHaveTextContent('/hoje?filtro=novos')
+})
+
+test('sair usa o código recebido no login e apaga os dados da memória', async () => {
+  const { requests, queryClient } = openApp('/entrar', {
+    'GET /api/auth/me': loggedOut,
+    'POST /api/auth/login': () => Response.json({ ...session, csrfToken: 'codigo-do-login' }),
+    'POST /api/auth/logout': () => new Response(null, { status: 204 }),
+  })
+  await fillAndSubmit()
+  const logout = await screen.findByRole('button', { name: 'Sair' })
+  queryClient.setQueryData(['clientes'], ['Cliente Exemplo'])
+
+  await userEvent.click(logout)
+
+  await screen.findByLabelText('E-mail')
+  expect(requests.at(-1)!.headers.get('X-CSRF-Token')).toBe('codigo-do-login')
+  expect(queryClient.getQueryData(['clientes'])).toBeUndefined()
+})
+
+test('sair com a sessão já encerrada volta para a entrada', async () => {
+  openApp('/hoje', { 'GET /api/auth/me': loggedIn, 'POST /api/auth/logout': loggedOut })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Sair' }))
+
+  expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
 })
