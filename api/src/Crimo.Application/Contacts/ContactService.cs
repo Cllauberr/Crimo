@@ -73,8 +73,26 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             return new SaveContactResult.NotFound();
         }
 
+        await ApplyConsentAsync(contact, status, origin, AuditActor.Broker, cancellationToken);
+        await contacts.TrySaveAsync(cancellationToken);
+        return new SaveContactResult.Saved(contact);
+    }
+
+    /// <summary>Não grava: entra junto com o que quem chama estiver gravando, com o cliente já travado.</summary>
+    public async Task ApplyConsentAsync(
+        Contact contact, ConsentStatus status, string origin, AuditActor actor, CancellationToken cancellationToken)
+    {
         var now = clock.GetUtcNow();
         contacts.Add(contact.RegisterConsent(status, origin, now));
+        contacts.Add(new AuditEntry
+        {
+            BrokerId = contact.BrokerId,
+            Actor = actor,
+            Action = "ConsentRegistered",
+            Entity = nameof(Contact),
+            EntityId = contact.Id,
+            OccurredAt = now,
+        });
 
         if (status == ConsentStatus.Revoked)
         {
@@ -84,8 +102,6 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         {
             await EnsureNextActionAsync(contact, now, cancellationToken);
         }
-
-        return await SaveAsync(contact, "ConsentRegistered", cancellationToken);
     }
 
     public async Task<ContactPage> ListAsync(

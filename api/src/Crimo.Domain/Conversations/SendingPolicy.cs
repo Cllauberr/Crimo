@@ -9,21 +9,36 @@ namespace Crimo.Domain.Conversations;
 public static class SendingPolicy
 {
     /// <summary>Texto livre, em resposta ao cliente. Não depende de aceite, porque foi ele quem escreveu.</summary>
+    /// <param name="receivedAt">Quando a última mensagem do cliente chegou ao sistema.</param>
     public static SendingRefusal? CheckReply(
-        MessageAuthor author, Contact contact, Conversation conversation, DateTimeOffset now)
+        MessageAuthor author, Contact contact, Conversation conversation, DateTimeOffset receivedAt, DateTimeOffset now)
     {
-        if (IsAiOutOfControl(author, conversation))
-        {
-            return SendingRefusal.AiNotInControl;
-        }
+        return IsAiOutOfControl(author, conversation)
+            ? SendingRefusal.AiNotInControl
+            : CheckWindow(author, contact, conversation, receivedAt, now);
+    }
 
+    /// <summary>
+    /// Resposta da IA que ficou por enviar. Enquanto se espera o corretor ela ainda vale, porque pode ser o próprio
+    /// aviso de que ele foi chamado; depois que ele assume, não.
+    /// </summary>
+    public static SendingRefusal? CheckPendingReply(
+        Contact contact, Conversation conversation, DateTimeOffset receivedAt, DateTimeOffset now) =>
+        conversation.Control == ConversationControl.Broker
+            ? SendingRefusal.AiNotInControl
+            : CheckWindow(MessageAuthor.Ai, contact, conversation, receivedAt, now);
+
+    private static SendingRefusal? CheckWindow(
+        MessageAuthor author, Contact contact, Conversation conversation, DateTimeOffset receivedAt, DateTimeOffset now)
+    {
         if (!conversation.IsWindowOpen(now))
         {
             return SendingRefusal.WindowClosed;
         }
 
         // O próprio pedido para parar abre a janela, mas a IA só volta a responder se o cliente escrever depois dele.
-        var hasWrittenSinceRefusal = conversation.LastInboundAt > contact.ConsentRecordedAt;
+        // Vale a hora de chegada: a do WhatsApp vem só em segundos e pareceria anterior à recusa.
+        var hasWrittenSinceRefusal = receivedAt > contact.ConsentRecordedAt;
 
         return author == MessageAuthor.Ai && contact.Consent == ConsentStatus.Revoked && !hasWrittenSinceRefusal
             ? SendingRefusal.ConsentRevoked

@@ -17,10 +17,16 @@ public class Message
     /// <summary>Identificador do WhatsApp. É único, e por isso um evento repetido não duplica a mensagem.</summary>
     public string? ExternalId { get; init; }
 
+    /// <summary>Consulta que escreveu a mensagem, quando ela é da IA.</summary>
+    public Guid? AiRunId { get; init; }
+
     /// <summary>Nas enviadas, avança conforme <see cref="DeliveryProgress"/>.</summary>
     public required MessageStatus Status { get; init; }
 
     public required DateTimeOffset SentAt { get; init; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>Resposta da IA gravada, mas ainda não entregue ao WhatsApp.</summary>
+    public bool IsPendingReply => Author == MessageAuthor.Ai && Type == MessageType.Text && Status == MessageStatus.Queued;
 }

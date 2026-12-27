@@ -63,6 +63,10 @@ internal class SimulatedAssistant : IAssistant
         ("ganho 2500", FactKind.DeclaredIncome, "R$ 2.500"),
     ];
 
+    public string Model => "simulado";
+
+    public string PromptVersion => "1";
+
     public Task<AssistantReply> ReplyAsync(AssistantRequest request, CancellationToken cancellationToken)
     {
         var text = string.Join(' ', Unanswered(request).Select(TextOf));
@@ -88,6 +92,11 @@ internal class SimulatedAssistant : IAssistant
         var property = request.Properties.FirstOrDefault(property =>
             text.Contains(SearchText.From(property.Name), StringComparison.Ordinal));
 
+        if (property is { IsAvailable: false })
+        {
+            return Say($"{property.Name} não está disponível no momento. Quer ver outra opção?") with { Sources = [property.Id] };
+        }
+
         return property is null
             ? null
             : Say($"{property.Name}: {property.Type}, no bairro {property.Neighborhood}, por {Format(property.Price)}. {property.Notes}".Trim())
@@ -107,6 +116,7 @@ internal class SimulatedAssistant : IAssistant
         return lastRequest is not null
             && answered[^1].Author == MessageAuthor.Ai
             && FollowUpDate([lastRequest], BrokerCalendar.DayOf(lastRequest.SentAt)) is { } date
+            && answered[^1].Body?.Contains(Format(date), StringComparison.Ordinal) == true
                 ? Say($"Combinado! Te chamo no dia {Format(date)}.") with
                 {
                     FollowUpOn = date,

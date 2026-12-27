@@ -43,6 +43,7 @@ public static class DependencyInjection
         // Os testes executam os trabalhos um a um, sem o segundo plano no meio.
         if (configuration.GetValue("Jobs:RunInBackground", true))
         {
+            services.AddHostedService<SimulatorGuard>();
             services.AddHostedService<JobWorker>();
         }
 

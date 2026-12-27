@@ -35,6 +35,28 @@ public interface IConversationRepository
         IReadOnlyList<MessageStatus> replaced,
         CancellationToken cancellationToken);
 
+    /// <summary>A conversa como está agora, só para leitura.</summary>
+    Task<ConversationTarget?> FindTargetAsync(Guid conversationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Trava o corretor e o cliente até <see cref="CommitAsync"/>: nenhuma mensagem chega e ninguém muda o aceite
+    /// ou o comando da conversa nesse meio-tempo.
+    /// </summary>
+    Task<ConversationTarget?> LockTargetAsync(Guid conversationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// As últimas mensagens, na ordem em que chegaram aqui. A hora do WhatsApp não serve para saber o que falta
+    /// responder: uma mensagem pode chegar atrasada, depois da resposta.
+    /// </summary>
+    Task<IReadOnlyList<Message>> ListRecentAsync(Guid conversationId, int count, CancellationToken cancellationToken);
+
+    Task MarkSentAsync(Guid messageId, string externalId, CancellationToken cancellationToken);
+
+    /// <summary>Desiste das respostas que ainda não saíram. Devolve quantas eram.</summary>
+    Task<int> FailPendingRepliesAsync(Guid conversationId, CancellationToken cancellationToken);
+
+    void Add(AiRun run);
+
     void Add(Contact contact);
 
     void Add(NextAction action);

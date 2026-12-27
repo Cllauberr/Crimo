@@ -33,6 +33,22 @@ public class DeliveryTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFact
         Assert.Equal(expected, (await context.Messages.SingleAsync(item => item.ExternalId == externalId, CancellationToken)).Status);
     }
 
+    [Theory]
+    [InlineData("sent")]
+    [InlineData("delivered")]
+    [InlineData("read")]
+    [InlineData("failed")]
+    public async Task Notice_never_changes_a_message_from_the_contact(string notice)
+    {
+        var externalId = await AddAsync(MessageAuthor.Contact, MessageStatus.Received);
+        using var client = factory.CreateClient();
+
+        using var response = await SendStatusesAsync(client, new { id = externalId, status = notice });
+
+        await using var context = TestDatabase.CreateContext();
+        Assert.Equal(MessageStatus.Received, (await context.Messages.SingleAsync(item => item.ExternalId == externalId, CancellationToken)).Status);
+    }
+
     [Fact]
     public async Task Broken_or_unknown_notice_does_not_block_the_others()
     {
@@ -50,7 +66,9 @@ public class DeliveryTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFact
     private static Task<HttpResponseMessage> SendStatusesAsync(HttpClient client, params object[] statuses) =>
         WhatsAppEvents.SendAsync(client, new { field = "messages", value = new { statuses } });
 
-    private async Task<string> AddOutgoingAsync()
+    private Task<string> AddOutgoingAsync() => AddAsync(MessageAuthor.Ai, MessageStatus.Queued);
+
+    private async Task<string> AddAsync(MessageAuthor author, MessageStatus status)
     {
         var broker = await TestBroker.CreateAsync(factory.Services);
         var now = DateTimeOffset.UtcNow;
@@ -59,11 +77,11 @@ public class DeliveryTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFact
         var message = new Message
         {
             ConversationId = conversation.Id,
-            Author = MessageAuthor.Ai,
+            Author = author,
             Type = MessageType.Text,
             Body = "Olá",
             ExternalId = WhatsAppEvents.NewId(),
-            Status = MessageStatus.Queued,
+            Status = status,
             SentAt = now,
             CreatedAt = now,
         };
