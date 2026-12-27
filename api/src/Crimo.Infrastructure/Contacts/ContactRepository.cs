@@ -1,0 +1,74 @@
+using Crimo.Application.Contacts;
+using Crimo.Domain.Audit;
+using Crimo.Domain.Contacts;
+using Crimo.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Crimo.Infrastructure.Contacts;
+
+internal class ContactRepository(CrimoDbContext context) : IContactRepository
+{
+    /// <summary>Com menos dígitos, a busca por telefone traria quase todo mundo.</summary>
+    private const int MinimumPhoneDigits = 3;
+
+    public Task<Contact?> FindAsync(Guid brokerId, Guid contactId, CancellationToken cancellationToken) =>
+        context.Contacts.SingleOrDefaultAsync(
+            contact => contact.BrokerId == brokerId && contact.Id == contactId, cancellationToken);
+
+    public Task<Guid?> FindIdByPhoneAsync(Guid brokerId, string phone, CancellationToken cancellationToken) =>
+        context.Contacts
+            .Where(contact => contact.BrokerId == brokerId && contact.Phone == phone)
+            .Select(contact => (Guid?)contact.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Contact>> ListAsync(
+        Guid brokerId, ContactFilter filter, int count, CancellationToken cancellationToken)
+    {
+        var query = context.Contacts.AsNoTracking().Where(contact => contact.BrokerId == brokerId);
+
+        if (filter.Stage is { } stage)
+        {
+            query = query.Where(contact => contact.Stage == stage);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var name = SearchText.From(filter.Search.Trim());
+            var digits = string.Concat(filter.Search.Where(char.IsAsciiDigit));
+            var searchPhone = digits.Length >= MinimumPhoneDigits;
+
+            query = query.Where(contact =>
+                contact.SearchName!.Contains(name) || (searchPhone && contact.Phone.Contains(digits)));
+        }
+
+        if (filter.After is { } after)
+        {
+            query = query.Where(contact => contact.Id.CompareTo(after) < 0);
+        }
+
+        // O id é UUID versão 7: a ordem dele é a ordem de criação.
+        return await query.OrderByDescending(contact => contact.Id).Take(count).ToListAsync(cancellationToken);
+    }
+
+    public void Add(Contact contact) => context.Contacts.Add(contact);
+
+    public void Add(AuditEntry entry) => context.AuditEntries.Add(entry);
+
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: ContactConfiguration.UniquePhoneIndex,
+        })
+        {
+            return false;
+        }
+    }
+}

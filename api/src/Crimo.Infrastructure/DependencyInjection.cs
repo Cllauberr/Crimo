@@ -1,3 +1,5 @@
+using Crimo.Application.Contacts;
+using Crimo.Infrastructure.Contacts;
 using Crimo.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +21,8 @@ public static class DependencyInjection
         services.AddDbContext<CrimoDbContext>(options => options
             .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention());
+
+        services.AddScoped<IContactRepository, ContactRepository>();
 
         services.AddHealthChecks().AddDbContextCheck<CrimoDbContext>();
 
