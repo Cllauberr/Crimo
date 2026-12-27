@@ -38,7 +38,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
     public async Task<SaveContactResult> ChangeStageAsync(
         Guid brokerId, Guid contactId, Stage stage, string? lostReason, CancellationToken cancellationToken)
     {
-        var contact = await contacts.FindAsync(brokerId, contactId, cancellationToken);
+        var contact = await contacts.FindForUpdateAsync(brokerId, contactId, cancellationToken);
 
         if (contact is null)
         {
