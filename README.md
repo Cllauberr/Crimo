@@ -64,3 +64,7 @@ A tela abre em `http://localhost:5173`. Outros comandos, na mesma pasta:
 | `npm run lint` | Procura problemas no código |
 | `npm run format` | Ajusta a formatação |
 | `npm run build` | Gera a versão para publicar |
+
+## Validação no GitHub
+
+A cada envio, o GitHub compila, testa a API e a tela, confere a formatação e procura senhas no histórico. O resultado aparece na aba **Actions**.
