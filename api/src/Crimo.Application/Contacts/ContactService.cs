@@ -106,7 +106,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             return new SaveContactResult.Saved(contact);
         }
 
-        var existingId = await contacts.FindIdByPhoneAsync(contact.BrokerId, contact.Phone, cancellationToken);
+        var existingId = await contacts.FindIdByPhoneAsync(contact.BrokerId, contact.Phone!, cancellationToken);
         return new SaveContactResult.PhoneInUse(existingId!.Value);
     }
 }

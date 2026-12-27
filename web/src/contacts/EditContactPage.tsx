@@ -41,9 +41,10 @@ function EditContact({ contactId }: { contactId: string }) {
 
 /** Enviar só o que mudou evita desfazer uma correção feita em outro aparelho. */
 function onlyChanges(contact: Contact, fields: ContactFields): Partial<ContactFields> {
+  const phone = contact.phone ? formatPhone(contact.phone) : ''
   return {
     ...(fields.name !== contact.name && { name: fields.name }),
-    ...(fields.phone !== formatPhone(contact.phone) && { phone: fields.phone }),
+    ...(fields.phone !== phone && { phone: fields.phone }),
     ...(fields.source !== contact.source && { source: fields.source }),
   }
 }

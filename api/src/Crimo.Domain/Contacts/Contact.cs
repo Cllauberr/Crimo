@@ -23,7 +23,8 @@ public class Contact
 
     public string? SearchName { get; private set; }
 
-    public string Phone { get; private set; } = string.Empty;
+    /// <summary>Vazio quando a pessoa escreveu pelo WhatsApp sem mostrar o número (ADR-0008).</summary>
+    public string? Phone { get; private set; }
 
     public string Source { get; private set; } = string.Empty;
 
@@ -37,9 +38,9 @@ public class Contact
 
     public DateTimeOffset CreatedAt { get; private init; }
 
-    public static Contact Create(Guid brokerId, string? name, PhoneNumber phone, string? source, DateTimeOffset now)
+    public static Contact Create(Guid brokerId, string? name, PhoneNumber? phone, string? source, DateTimeOffset now)
     {
-        var contact = new Contact { BrokerId = brokerId, CreatedAt = now, Phone = phone.Value };
+        var contact = new Contact { BrokerId = brokerId, CreatedAt = now, Phone = phone?.Value };
         contact.Rename(name);
         contact.Source = string.IsNullOrWhiteSpace(source) ? DefaultSource : source.Trim();
         return contact;

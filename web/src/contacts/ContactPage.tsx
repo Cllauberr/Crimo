@@ -47,9 +47,13 @@ export function ContactPage() {
           </Link>
         </div>
         <p>
-          <a href={`tel:${contact.phone}`} className="font-medium text-teal-700 underline">
-            {formatPhone(contact.phone)}
-          </a>
+          {contact.phone ? (
+            <a href={`tel:${contact.phone}`} className="font-medium text-teal-700 underline">
+              {formatPhone(contact.phone)}
+            </a>
+          ) : (
+            formatPhone(contact.phone)
+          )}
         </p>
         <p className="text-stone-600 wrap-anywhere">Origem: {contact.source}</p>
       </header>
