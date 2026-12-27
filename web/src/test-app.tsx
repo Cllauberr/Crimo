@@ -21,6 +21,7 @@ const noMessages = () => Response.json({ items: [], nextCursor: null })
 const usualAnswers: [RegExp, () => Response][] = [
   [/^GET \/api\/day$/, quietDay],
   [/^GET \/api\/contacts\/[^/]+\/messages$/, noMessages],
+  [/^GET \/api\/settings\/ai$/, () => Response.json({ isEnabled: true })],
 ]
 
 type Answers = Record<string, (request: Request) => Response | Promise<Response>>
