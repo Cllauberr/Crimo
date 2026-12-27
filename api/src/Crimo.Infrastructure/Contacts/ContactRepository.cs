@@ -58,6 +58,8 @@ internal class ContactRepository(CrimoDbContext context) : IContactRepository
 
     public void Add(Contact contact) => context.Contacts.Add(contact);
 
+    public void Add(StageChange change) => context.StageChanges.Add(change);
+
     public void Add(AuditEntry entry) => context.AuditEntries.Add(entry);
 
     public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)

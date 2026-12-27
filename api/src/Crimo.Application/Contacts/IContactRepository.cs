@@ -15,6 +15,8 @@ public interface IContactRepository
 
     void Add(Contact contact);
 
+    void Add(StageChange change);
+
     void Add(AuditEntry entry);
 
     /// <summary>Devolve falso, sem gravar nada, quando outro cadastro do corretor já usa o telefone.</summary>

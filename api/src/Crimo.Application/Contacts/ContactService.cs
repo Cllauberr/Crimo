@@ -3,7 +3,7 @@ using Crimo.Domain.Contacts;
 
 namespace Crimo.Application.Contacts;
 
-/// <summary>Cadastro e edição de cliente pelo corretor (RF-014).</summary>
+/// <summary>Cadastro, edição e etapa do cliente, a pedido do corretor (RF-014 e RF-017).</summary>
 public class ContactService(IContactRepository contacts, TimeProvider clock)
 {
     public async Task<SaveContactResult> CreateAsync(
@@ -33,6 +33,29 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         return contact.Update(name, phone, source)
             ? await SaveAsync(contact, "Updated", cancellationToken)
             : new SaveContactResult.Saved(contact);
+    }
+
+    public async Task<SaveContactResult> ChangeStageAsync(
+        Guid brokerId, Guid contactId, Stage stage, string? lostReason, CancellationToken cancellationToken)
+    {
+        var contact = await contacts.FindAsync(brokerId, contactId, cancellationToken);
+
+        if (contact is null)
+        {
+            return new SaveContactResult.NotFound();
+        }
+
+        var previousReason = contact.LostReason;
+
+        if (contact.MoveTo(stage, lostReason, AuditActor.Broker, clock.GetUtcNow()) is { } change)
+        {
+            contacts.Add(change);
+            return await SaveAsync(contact, "StageChanged", cancellationToken);
+        }
+
+        return contact.LostReason == previousReason
+            ? new SaveContactResult.Saved(contact)
+            : await SaveAsync(contact, "Updated", cancellationToken);
     }
 
     public async Task<ContactPage> ListAsync(

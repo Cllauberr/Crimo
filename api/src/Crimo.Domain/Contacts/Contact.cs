@@ -1,3 +1,5 @@
+using Crimo.Domain.Audit;
+
 namespace Crimo.Domain.Contacts;
 
 /// <summary>Cliente do corretor.</summary>
@@ -5,6 +7,7 @@ public class Contact
 {
     public const int NameMaxLength = 200;
     public const int SourceMaxLength = 100;
+    public const int LostReasonMaxLength = 200;
     public const string DefaultSource = "Cadastro manual";
 
     private Contact()
@@ -25,6 +28,9 @@ public class Contact
     public string Source { get; private set; } = string.Empty;
 
     public Stage Stage { get; private set; } = Stage.New;
+
+    /// <summary>Preenchido só enquanto o cliente está em <see cref="Stage.Lost"/>.</summary>
+    public string? LostReason { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private init; }
 
@@ -50,6 +56,33 @@ public class Contact
         Source = source?.Trim() ?? Source;
 
         return before != (Name, Phone, Source);
+    }
+
+    /// <summary>Devolve a passagem para o histórico, ou nada quando a etapa é a mesma.</summary>
+    public StageChange? MoveTo(Stage stage, string? lostReason, AuditActor changedBy, DateTimeOffset now)
+    {
+        if (stage == Stage.Lost && string.IsNullOrWhiteSpace(lostReason))
+        {
+            throw new ArgumentException("Cliente perdido precisa de motivo.", nameof(lostReason));
+        }
+
+        LostReason = stage == Stage.Lost ? lostReason!.Trim() : null;
+
+        if (stage == Stage)
+        {
+            return null;
+        }
+
+        var change = new StageChange
+        {
+            ContactId = Id,
+            FromStage = Stage,
+            ToStage = stage,
+            ChangedBy = changedBy,
+            ChangedAt = now,
+        };
+        Stage = stage;
+        return change;
     }
 
     private void Rename(string? name)
