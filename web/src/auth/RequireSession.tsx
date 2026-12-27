@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { describeError } from '../api/client'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { useSession } from './session'
 
 /** Sem login, nenhuma tela abre (RF-022). */
@@ -18,14 +18,7 @@ export function RequireSession() {
   if (session.isError) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-        <p role="alert">{describeError(session.error).title}</p>
-        <button
-          type="button"
-          onClick={() => session.refetch()}
-          className="min-h-12 rounded-lg bg-teal-700 px-6 font-semibold text-white"
-        >
-          Tentar de novo
-        </button>
+        <ErrorMessage error={session.error} onRetry={() => session.refetch()} />
       </main>
     )
   }
