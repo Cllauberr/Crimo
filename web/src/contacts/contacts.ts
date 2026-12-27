@@ -91,11 +91,14 @@ type SaveResponse<Saved> = { data?: Saved; error?: unknown; response: Response }
 
 function useSave<Body, Saved>(send: (body: Body) => Promise<SaveResponse<Saved>>) {
   const queryClient = useQueryClient()
-  const refresh = () =>
-    Promise.all([
+  const refresh = () => {
+    // Sem isto, ao voltar para Hoje a ação recém-concluída apareceria até a resposta chegar.
+    queryClient.removeQueries({ queryKey: ['day'] })
+    return Promise.all([
       queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
       queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
     ])
+  }
 
   return useMutation({
     mutationFn: async (body: Body) => {
