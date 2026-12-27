@@ -62,6 +62,57 @@ jobs:
       - run: npm run format:check
       - run: npm test
 
+  automacao:
+    name: Automação
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: automation
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: crimo_app
+          POSTGRES_PASSWORD: somente-teste
+          POSTGRES_DB: crimo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crimo_app -d crimo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__CrimoTest: Host=localhost;Database=crimo_test;Username=crimo_app;Password=somente-teste
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: api/global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            automation/package-lock.json
+      - run: npm ci
+      - run: npm run types
+      - run: npm run format:check
+      - run: npm ci
+        working-directory: web
+      - run: npm run build:app
+      - name: Criar as tabelas
+        working-directory: api
+        env:
+          ConnectionStrings__Crimo: ${{ env.ConnectionStrings__CrimoTest }}
+          ASPNETCORE_ENVIRONMENT: Development
+        run: |
+          dotnet tool restore
+          dotnet ef database update --project src/Crimo.Infrastructure --startup-project src/Crimo.Api --no-build
+      - run: npm run test:only
+
   senhas:
     name: Busca de senhas
     runs-on: ubuntu-latest
