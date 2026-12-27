@@ -138,6 +138,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{contactId}/facts/{factId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Confirmar ou corrigir fato (RF-016) */
+        patch: operations["correctFact"];
+        trace?: never;
+    };
     "/api/contacts/{contactId}/next-actions": {
         parameters: {
             query?: never;
@@ -433,6 +450,10 @@ export interface components {
             /** @description Como o cliente respondeu */
             origin: string;
         };
+        FactCorrection: {
+            /** @description O mesmo valor confirma; outro valor corrige */
+            value: string;
+        };
         NextActionCreate: {
             type: components["schemas"]["ActionType"];
             /** Format: date-time */
@@ -566,6 +587,7 @@ export interface components {
         cursor: string;
         limit: number;
         contactId: string;
+        factId: string;
         actionId: string;
         propertyId: string;
         faqId: string;
@@ -850,6 +872,37 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             404: components["responses"]["E404"];
+        };
+    };
+    correctFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["parameters"]["contactId"];
+                factId: components["parameters"]["factId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactCorrection"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
         };
     };
     createNextAction: {

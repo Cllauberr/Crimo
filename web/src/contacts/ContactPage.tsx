@@ -3,11 +3,12 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { ConsentSection } from './ConsentSection'
 import { useContactDetail } from './contacts'
 import { ConversationSection } from './ConversationSection'
+import { FactsSection } from './FactsSection'
 import { formatPhone } from './formatPhone'
 import { NextActionsSection } from './NextActionsSection'
 import { StageSection } from './StageSection'
 
-/** Ficha do cliente (RF-016). Os fatos entram quando a IA os extrair das conversas. */
+/** Ficha do cliente (RF-016). */
 export function ContactPage() {
   const contactId = useParams().contactId!
   const detail = useContactDetail(contactId)
@@ -29,7 +30,7 @@ export function ContactPage() {
     )
   }
 
-  const { contact, conversation, nextActions } = detail.data
+  const { contact, conversation, facts, nextActions } = detail.data
 
   return (
     <main key={contactId} className="flex flex-col gap-8 p-4">
@@ -63,6 +64,7 @@ export function ContactPage() {
       <StageSection contact={contact} />
       <ConsentSection contact={contact} />
       <NextActionsSection contact={contact} actions={nextActions} />
+      <FactsSection contactId={contact.id} facts={facts} />
       <ConversationSection contactId={contact.id} conversation={conversation} />
     </main>
   )

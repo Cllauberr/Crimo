@@ -14,6 +14,7 @@ type Schemas = components['schemas']
 
 export type Contact = Schemas['Contact']
 export type NextAction = Schemas['NextAction']
+export type Fact = Schemas['Fact']
 export type ContactFilter = { search?: string; stage?: Stage }
 
 export function useContactList(filter: ContactFilter) {
@@ -81,6 +82,15 @@ export function useChangeStage(contactId: string) {
 export function useRegisterConsent(contactId: string) {
   return useSave((body: Schemas['ConsentChange']) =>
     api.PUT('/api/contacts/{contactId}/consent', { params: { path: { contactId } }, body }),
+  )
+}
+
+export function useCorrectFact(contactId: string) {
+  return useSave(({ id, ...body }: Schemas['FactCorrection'] & { id: string }) =>
+    api.PATCH('/api/contacts/{contactId}/facts/{factId}', {
+      params: { path: { contactId, factId: id } },
+      body,
+    }),
   )
 }
 

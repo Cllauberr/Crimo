@@ -12,6 +12,7 @@ const usedPaths = [
   '/api/contacts/{contactId}',
   '/api/contacts/{contactId}/stage',
   '/api/contacts/{contactId}/consent',
+  '/api/contacts/{contactId}/facts/{factId}',
   '/api/contacts/{contactId}/next-actions',
   '/api/contacts/{contactId}/messages',
   '/api/contacts/{contactId}/control',
