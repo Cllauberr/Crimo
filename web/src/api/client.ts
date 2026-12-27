@@ -39,7 +39,15 @@ export class ApiError extends Error {
 }
 
 export function describeError(error: Error) {
-  return error instanceof ApiError
-    ? { title: error.message, detail: error.detail, fields: error.fields }
-    : { title: 'Sem conexão. Confira a internet e tente de novo.', detail: undefined, fields: {} }
+  // O navegador lança TypeError quando o pedido nem chega ao servidor.
+  if (error instanceof TypeError) {
+    return {
+      title: 'Sem conexão. Confira a internet e tente de novo.',
+      detail: undefined,
+      fields: {},
+    }
+  }
+
+  const { message, detail, fields } = error instanceof ApiError ? error : new ApiError(undefined)
+  return { title: message, detail, fields }
 }
