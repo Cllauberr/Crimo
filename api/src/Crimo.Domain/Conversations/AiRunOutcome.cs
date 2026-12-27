@@ -13,6 +13,9 @@ public enum AiRunOutcome
     /// <summary>O cliente pediu para parar, e nada foi enviado.</summary>
     ConsentRevoked,
 
+    /// <summary>O corretor está no comando: a IA só leu, para guardar os fatos (MC-16).</summary>
+    ReadOnly,
+
     /// <summary>A situação mudou enquanto a IA escrevia, e a resposta não valia mais.</summary>
     Discarded,
 }

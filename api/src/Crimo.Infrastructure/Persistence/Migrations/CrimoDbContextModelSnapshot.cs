@@ -179,6 +179,54 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("contact", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Contacts.ContactFact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("SourceMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_message_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_contact_fact");
+
+                    b.HasIndex("SourceMessageId")
+                        .HasDatabaseName("ix_contact_fact_source_message_id");
+
+                    b.HasIndex("ContactId", "Kind")
+                        .HasDatabaseName("ix_contact_fact_contact_id_kind");
+
+                    b.ToTable("contact_fact", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Domain.Contacts.NextAction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -349,6 +397,10 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastInboundAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_inbound_at");
+
+                    b.Property<DateTimeOffset?>("ReadByAiUpTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_by_ai_up_to");
 
                     b.HasKey("Id")
                         .HasName("pk_conversation");
@@ -837,6 +889,21 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_contact_asp_net_users_broker_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Contacts.ContactFact", b =>
+                {
+                    b.HasOne("Crimo.Domain.Contacts.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_contact_fact_contact_contact_id");
+
+                    b.HasOne("Crimo.Domain.Conversations.Message", null)
+                        .WithMany()
+                        .HasForeignKey("SourceMessageId")
+                        .HasConstraintName("fk_contact_fact_messages_source_message_id");
                 });
 
             modelBuilder.Entity("Crimo.Domain.Contacts.NextAction", b =>

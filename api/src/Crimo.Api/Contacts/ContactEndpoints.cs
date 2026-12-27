@@ -23,6 +23,7 @@ public static class ContactEndpoints
         group.MapPatch("/{contactId:guid}", UpdateAsync);
         group.MapPut("/{contactId:guid}/stage", ChangeStageAsync);
         group.MapPut("/{contactId:guid}/consent", RegisterConsentAsync);
+        group.MapPatch("/{contactId:guid}/facts/{factId:guid}", ConfirmFactAsync);
     }
 
     private static async Task<Ok<ContactPageResponse>> ListAsync(
@@ -73,7 +74,8 @@ public static class ContactEndpoints
         var openHandoff = conversation is null
             ? null
             : await conversations.FindOpenHandoffAsync(conversation.Id, cancellationToken);
-        return TypedResults.Ok(ContactDetailResponse.From(contact, conversation, openHandoff, actions));
+        var facts = await contacts.ListFactsAsync(contact.Id, cancellationToken);
+        return TypedResults.Ok(ContactDetailResponse.From(contact, conversation, openHandoff, facts, actions));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -125,6 +127,29 @@ public static class ContactEndpoints
             user.GetBrokerId(), contactId, request.Status!.Value, request.Origin!, cancellationToken);
 
         return ToResponse(result, TypedResults.Ok);
+    }
+
+    private static async Task<IResult> ConfirmFactAsync(
+        Guid contactId,
+        Guid factId,
+        FactCorrectionRequest request,
+        ClaimsPrincipal user,
+        FactService service,
+        CancellationToken cancellationToken)
+    {
+        var result = await service.ConfirmAsync(
+            user.GetBrokerId(), contactId, factId, request.Value!, cancellationToken);
+
+        return result switch
+        {
+            ConfirmFactResult.Saved saved => TypedResults.Ok(FactResponse.From(saved.Fact)),
+            ConfirmFactResult.NotFound => TypedResults.NotFound(),
+            ConfirmFactResult.Superseded => TypedResults.Problem(
+                title: "Este dado já foi trocado.",
+                detail: "Confira o valor atual.",
+                statusCode: StatusCodes.Status409Conflict),
+            _ => throw new UnreachableException(),
+        };
     }
 
     private static IResult ToResponse(SaveContactResult result, Func<ContactResponse, IResult> onSaved) => result switch

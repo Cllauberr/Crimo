@@ -43,7 +43,9 @@ internal class SimulatedAssistant : IAssistant
         (["daqui a 2 meses", "depois do carnaval"], ProposeFollowUp),
         (["pode sim"], ConfirmFollowUp),
         (["aqui em crateus"], _ => Say("Anotado! Você já tem algum valor para dar de entrada?")),
-        (["comprar uma casa", "pago aluguel"], _ => Say(
+        (["comprar uma casa", "pago aluguel"], request => Say(request.KnownFacts.Any(fact => fact.Kind == FactKind.Region)
+            ? "Anotado! Para quando você pretende comprar?"
+            :
             "Que bom que você escreveu! Sou o assistente virtual do corretor. "
             + "Qual região você procura e para quando pretende comprar?")),
     ];
@@ -125,7 +127,7 @@ internal class SimulatedAssistant : IAssistant
                 : null;
     }
 
-    private static DateOnly? FollowUpDate(IEnumerable<Message> messages, DateOnly today)
+    private static DateOnly? FollowUpDate(IEnumerable<AssistantMessage> messages, DateOnly today)
     {
         var text = string.Join(' ', messages.Select(TextOf));
 
@@ -148,13 +150,13 @@ internal class SimulatedAssistant : IAssistant
         select new ExtractedFact(fact.Kind, fact.Value, message.Id);
 
     /// <summary>O que o cliente escreveu depois da última resposta.</summary>
-    private static IEnumerable<Message> Unanswered(AssistantRequest request) =>
+    private static IEnumerable<AssistantMessage> Unanswered(AssistantRequest request) =>
         request.History.Reverse().TakeWhile(message => message.Author == MessageAuthor.Contact).Reverse();
 
     private static bool IsGreeting(AssistantRequest request) =>
         Unanswered(request).All(message => Greetings.Contains(TextOf(message).Trim(' ', '!', '.', ',')));
 
-    private static string TextOf(Message message) => SearchText.From(message.Body ?? string.Empty);
+    private static string TextOf(AssistantMessage message) => SearchText.From(message.Body ?? string.Empty);
 
     private static AssistantReply Say(string text) => new() { Text = text };
 
