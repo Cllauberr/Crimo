@@ -10,6 +10,11 @@ builder.Services.AddCrimoAuth(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
+if (args is [CreateBrokerCommand.Name])
+{
+    return await CreateBrokerCommand.RunAsync(app.Services, Console.In, Console.Out);
+}
+
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
@@ -25,4 +30,5 @@ app.UseMiddleware<CsrfMiddleware>();
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapAuthEndpoints();
 
-app.Run();
+await app.RunAsync();
+return 0;
