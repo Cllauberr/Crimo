@@ -56,7 +56,7 @@ npm ci
 npm run dev
 ```
 
-A tela abre em `http://localhost:5173`. Outros comandos, na mesma pasta:
+A tela abre em `http://localhost:5173` e precisa da API rodando em outro terminal. Entre com o usuário criado pelo comando `criar-corretor`. Outros comandos, na mesma pasta:
 
 | Comando | O que faz |
 | --- | --- |
@@ -64,6 +64,9 @@ A tela abre em `http://localhost:5173`. Outros comandos, na mesma pasta:
 | `npm run lint` | Procura problemas no código |
 | `npm run format` | Ajusta a formatação |
 | `npm run build` | Gera a versão para publicar |
+| `npm run api:types` | Atualiza os tipos a partir do contrato da API, que fica fora deste repositório |
+
+No Windows, se os testes falharem com `Vitest failed to find the current suite`, o terminal está em `d:` minúsculo. Entre na pasta com a letra maiúscula, como em `cd D:\...\web`, e rode de novo.
 
 ## Validação no GitHub
 
