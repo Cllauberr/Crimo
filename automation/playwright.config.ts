@@ -21,6 +21,14 @@ export default defineConfig({
   timeout: 60_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   projects: [
+    // Adianta o relógio da API inteira, então roda depois de todos os outros e um teste por vez.
+    {
+      name: 'tempo',
+      testDir: 'time',
+      use: { ...browser, ...phone },
+      dependencies: ['api', 'celular', 'computador'],
+      fullyParallel: false,
+    },
     { name: 'api', testDir: 'api', use: { baseURL: apiUrl } },
     // A menor largura que a tela precisa atender (RNF-005).
     { name: 'celular', testDir: 'web', use: { ...browser, ...phone } },
