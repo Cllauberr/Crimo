@@ -1,8 +1,10 @@
 using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
+using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
 using Crimo.Infrastructure.Contacts;
 using Crimo.Infrastructure.Conversations;
+using Crimo.Infrastructure.Jobs;
 using Crimo.Infrastructure.Knowledge;
 using Crimo.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +31,15 @@ public static class DependencyInjection
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IKnowledgeRepository, KnowledgeRepository>();
+
+        services.AddScoped<IJobQueue, JobQueue>();
+        services.AddSingleton<JobRunner>();
+
+        // Os testes executam os trabalhos um a um, sem o segundo plano no meio.
+        if (configuration.GetValue("Jobs:RunInBackground", true))
+        {
+            services.AddHostedService<JobWorker>();
+        }
 
         services.AddHealthChecks().AddDbContextCheck<CrimoDbContext>();
 
