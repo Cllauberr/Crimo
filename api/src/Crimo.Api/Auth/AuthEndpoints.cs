@@ -28,7 +28,7 @@ public static class AuthEndpoints
         var group = routes.MapGroup("/api/auth");
 
         group.MapPost("/login", LoginAsync).AllowAnonymous().RequireRateLimiting(AuthSetup.LoginRateLimit);
-        group.MapPost("/logout", (Delegate)LogoutAsync);
+        group.MapPost("/logout", (Delegate)LogoutAsync).WithMetadata(new AcceptsSessionWithoutDatabase());
         group.MapGet("/me", GetSessionAsync);
     }
 
