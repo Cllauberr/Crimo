@@ -45,6 +45,22 @@ test('sem saber se a IA está ligada, avisa sem esconder a lista do dia', async 
   expect(await screen.findByText('Nada atrasado e nada para hoje.')).toBeVisible()
 })
 
+test('"Tentar de novo" só consulta de novo, sem ligar nem desligar a IA', async () => {
+  let isDown = true
+  const { requests } = openApp('/hoje', {
+    'GET /api/auth/me': loggedIn,
+    'GET /api/settings/ai': () => (isDown ? failure() : Response.json({ isEnabled: true })),
+  })
+  const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+  isDown = false
+
+  await userEvent.click(retry)
+
+  expect(await screen.findByText('IA ligada.')).toBeVisible()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(0)
+})
+
 test('a IA já tem lugar antes de carregar, sem prender a lista nem poder ser desligada', async () => {
   let respond!: (response: Response) => void
   const { requests } = openApp('/hoje', {
