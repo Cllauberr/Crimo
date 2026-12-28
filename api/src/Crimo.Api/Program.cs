@@ -110,7 +110,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<CsrfMiddleware>();
 
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapHealthChecks("/health").AllowAnonymous().WithMetadata(new IgnoresSession());
 app.MapAuthEndpoints();
 app.MapContactEndpoints();
 app.MapNextActionEndpoints();

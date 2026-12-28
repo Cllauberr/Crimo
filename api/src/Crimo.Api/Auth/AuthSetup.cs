@@ -88,15 +88,33 @@ public static class AuthSetup
 
     /// <summary>
     /// O padrão do Identity só confere o carimbo de segurança a cada 30 minutos e renova o cookie a cada conferência,
-    /// o que poderia reabrir a sessão de quem acabou de sair. Aqui a conferência é em todo pedido e não renova nada.
+    /// o que poderia reabrir a sessão de quem acabou de sair. Aqui a conferência é em todo pedido e não renova o cookie:
+    /// ele só é renovado pelo uso, depois da metade dos 7 dias.
     /// </summary>
     private static async Task RefuseRevokedSessionAsync(CookieValidatePrincipalContext context)
     {
-        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<Broker>>();
+        var metadata = context.HttpContext.GetEndpoint()?.Metadata;
 
-        if (await signIn.ValidateSecurityStampAsync(context.Principal) is null)
+        if (metadata?.GetMetadata<IgnoresSession>() is not null)
         {
             context.RejectPrincipal();
+            return;
+        }
+
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<Broker>>();
+
+        try
+        {
+            if (await signIn.ValidateSecurityStampAsync(context.Principal) is null)
+            {
+                context.RejectPrincipal();
+            }
+        }
+        catch (Exception exception) when (
+            metadata?.GetMetadata<AcceptsSessionWithoutDatabase>() is not null
+            && ChangePasswordCommand.IsDatabaseError(exception))
+        {
+            // Sem o banco não há como conferir, e a pessoa precisa conseguir sair mesmo assim.
         }
     }
 }
