@@ -36,6 +36,13 @@ export function TodayPage() {
       {day.isPending && <p role="status">Carregando…</p>}
       {day.error && <ErrorMessage error={day.error} onRetry={() => day.refetch()} />}
       {day.data && <DayLists day={day.data} />}
+
+      <Link
+        to="/hoje/indicadores"
+        className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"
+      >
+        Ver indicadores
+      </Link>
     </main>
   )
 }

@@ -27,6 +27,7 @@ const usedPaths = [
   '/api/reactivation/batches/latest',
   '/api/exports/contacts',
   '/api/exports/history',
+  '/api/reports/pilot',
 ]
 
 const contract = parse(await readFile(process.argv[2], 'utf8'))
