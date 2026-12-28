@@ -68,8 +68,9 @@ function FileSection({ kind, title, description, button, download }: FileSection
       >
         {button}
       </button>
-      {/* Sempre na página: o leitor de tela só anuncia o que muda dentro de um aviso que já existe. */}
-      <p role="status" className="empty:hidden">
+      {/* Sempre na página: o leitor de tela só anuncia o que muda dentro de um aviso que já existe.
+          Vazio, a margem desconta o espaço que ele abriria. */}
+      <p role="status" className="empty:-mt-3">
         {isCurrent && download.isPending && 'Baixando… Fique nesta tela até terminar.'}
         {isCurrent && download.isSuccess && 'Arquivo pronto. Procure nos downloads do aparelho.'}
       </p>
