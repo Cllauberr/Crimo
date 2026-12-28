@@ -19,10 +19,20 @@ internal class ReportRepository(CrimoDbContext context) : IReportRepository
                 JOIN message AS template ON template.id = item.message_id
                     AND template.status IN ('Sent', 'Delivered', 'Read')
                 CROSS JOIN LATERAL (
-                    SELECT sent_at FROM message
-                    WHERE conversation_id = template.conversation_id AND author = 'Contact'
-                        AND sent_at > template.sent_at
-                    ORDER BY sent_at LIMIT 1
+                    SELECT received.sent_at FROM message AS received
+                    WHERE received.conversation_id = template.conversation_id AND received.author = 'Contact'
+                        AND received.sent_at > template.sent_at
+                        -- Quem só pediu para parar não voltou: veio uma recusa, e nada nosso saiu entre as duas.
+                        AND NOT EXISTS (
+                            SELECT 1 FROM consent_record AS refusal
+                            WHERE refusal.contact_id = contact.id AND refusal.status = 'Revoked'
+                                AND refusal.recorded_at >= received.created_at
+                                AND NOT EXISTS (
+                                    SELECT 1 FROM message AS ours
+                                    WHERE ours.conversation_id = template.conversation_id AND ours.author <> 'Contact'
+                                        AND ours.status IN ('Sent', 'Delivered', 'Read')
+                                        AND ours.sent_at >= received.sent_at AND ours.sent_at < refusal.recorded_at))
+                    ORDER BY received.sent_at LIMIT 1
                 ) AS reply
                 WHERE contact.broker_id = {brokerId} AND contact.erased_at IS NULL
                 GROUP BY contact.id

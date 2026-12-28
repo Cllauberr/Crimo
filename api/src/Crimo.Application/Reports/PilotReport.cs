@@ -4,7 +4,9 @@ namespace Crimo.Application.Reports;
 /// Indicadores do piloto (RF-021), desde o começo do uso. As definições são Hipótese e estão no backlog, T-043. Os
 /// dados de um cliente excluído não existem mais, e por isso a exclusão pode diminuir os números.
 /// </summary>
-/// <param name="ReactivatedContacts">Clientes que escreveram depois de receber a mensagem de um lote de retomada.</param>
+/// <param name="ReactivatedContacts">
+/// Clientes que escreveram depois de receber a mensagem de um lote de retomada. Quem só pediu para parar não conta.
+/// </param>
 /// <param name="VisitsFromReactivation">Quantos deles foram para a etapa Visita depois dessa resposta.</param>
 /// <param name="ProposalsFromReactivation">
 /// Quantos deles foram para a etapa Negociação depois dessa resposta. O sistema não guarda propostas, e é nessa etapa
