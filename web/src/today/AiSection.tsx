@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
 import { useAiSettings, useUpdateAiSettings } from './aiSettings'
@@ -20,6 +21,9 @@ const allStates = Object.values(states)
 
 /** Desenhado pelo CSS, o texto reservado não aparece em busca na página nem em cópia. */
 const reservedText = 'before:content-[attr(data-text)]'
+
+/** Por quanto tempo o botão ignora os toques depois de mudar (Hipótese), em milissegundos. */
+const settleTime = 800
 
 const colors = {
   loading: 'border-stone-200 bg-white',
@@ -44,7 +48,14 @@ export function AiSection() {
     isEnabled !== undefined ? (isEnabled ? 'on' : 'off') : settings.error ? 'error' : 'loading'
   const { title, detail, button } = states[state]
 
+  // As ações dividem o mesmo lugar: o segundo toque em "Tentar de novo" cairia em "Desligar IA".
+  const changedAt = useRef(0)
+  useLayoutEffect(() => {
+    changedAt.current = performance.now()
+  }, [state])
+
   function handleClick() {
+    if (performance.now() - changedAt.current < settleTime) return
     if (state === 'error') void settings.refetch()
     else if (!update.isPending) update.mutate({ isEnabled: !isEnabled })
   }
