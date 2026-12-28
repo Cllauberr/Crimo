@@ -17,13 +17,11 @@ public class SessionSecurityTests(CrimoApiFactory factory) : IClassFixture<Crimo
     [Fact]
     public async Task Revoked_session_is_refused_and_the_broker_can_log_in_again()
     {
-        await using var strictFactory = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero)));
-        var broker = await TestBroker.CreateAsync(strictFactory.Services);
-        using var client = strictFactory.CreateClient();
+        var broker = await TestBroker.CreateAsync(factory.Services);
+        using var client = factory.CreateClient();
         await broker.LoginAsync(client);
 
-        await using (var scope = strictFactory.Services.CreateAsyncScope())
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<Broker>>();
             await users.UpdateSecurityStampAsync((await users.FindByEmailAsync(broker.Email))!);
@@ -35,6 +33,19 @@ public class SessionSecurityTests(CrimoApiFactory factory) : IClassFixture<Crimo
 
         Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
         Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+    }
+
+    /// <summary>Um pedido ainda em andamento quando o corretor sai não pode devolver a sessão ao navegador.</summary>
+    [Fact]
+    public async Task Checking_the_session_does_not_renew_the_cookie()
+    {
+        using var client = await TestBroker.OpenSessionAsync(factory);
+
+        using var response = await client.GetAsync("/api/auth/me", CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.TryGetValues("Set-Cookie", out var cookies)
+            && cookies.Any(cookie => cookie.StartsWith("crimo_session=", StringComparison.Ordinal)));
     }
 
     [Fact]
