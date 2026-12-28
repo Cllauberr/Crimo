@@ -69,12 +69,20 @@ export function ContactListPage() {
           Os dados do cliente foram excluídos.
         </p>
       )}
-      <Link
-        to="/clientes/antigos"
-        className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"
-      >
-        Retomar clientes antigos
-      </Link>
+      <div className="flex flex-wrap gap-x-6">
+        <Link
+          to="/clientes/antigos"
+          className="flex min-h-11 items-center font-medium text-teal-700 underline"
+        >
+          Retomar clientes antigos
+        </Link>
+        <Link
+          to="/clientes/baixar"
+          className="flex min-h-11 items-center font-medium text-teal-700 underline"
+        >
+          Baixar dados
+        </Link>
+      </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <input
