@@ -59,7 +59,7 @@ function readSecret(name: string) {
   const output = execFileSync(
     'dotnet',
     ['user-secrets', 'list', '--json', '--project', apiProject],
-    { cwd: apiFolder, encoding: 'utf8' },
+    { cwd: apiFolder, encoding: 'utf8', windowsHide: true },
   )
   // O comando cerca o JSON com linhas de comentário.
   const secrets = JSON.parse(output.replace(/^\/\/.*$/gm, '')) as Record<string, string>
@@ -72,6 +72,8 @@ export function runApiCommand(command: string, answers: string[]) {
     const child = spawn('dotnet', [apiProgram, command], {
       cwd: apiProject,
       env: { ...process.env, ...apiEnvironment() },
+      // Sem isto, uma janela pode abrir no meio da tela a cada corretor criado.
+      windowsHide: true,
     })
     let output = ''
     child.stdout.on('data', (data) => (output += data))
