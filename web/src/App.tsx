@@ -12,6 +12,7 @@ import { PropertyListPage } from './knowledge/PropertyListPage'
 import { PropertyPage } from './knowledge/PropertyPage'
 import { AppLayout } from './layout/AppLayout'
 import { OldContactsPage } from './reactivation/OldContactsPage'
+import { PilotReportPage } from './reports/PilotReportPage'
 import { TodayPage } from './today/TodayPage'
 
 export function App() {
@@ -21,6 +22,7 @@ export function App() {
       <Route element={<RequireSession />}>
         <Route element={<AppLayout />}>
           <Route path="/hoje" element={<TodayPage />} />
+          <Route path="/hoje/indicadores" element={<PilotReportPage />} />
           <Route path="/clientes" element={<ContactListPage />} />
           <Route path="/clientes/novo" element={<NewContactPage />} />
           <Route path="/clientes/antigos" element={<OldContactsPage />} />
