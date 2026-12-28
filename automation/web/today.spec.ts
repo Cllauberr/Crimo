@@ -94,6 +94,69 @@ for (const isEnabled of [true, false]) {
   })
 }
 
+// Cada aparelho tem a sua letra, e o texto muda de linha em outro ponto. O espaço entre as letras
+// vale também onde a família pedida não existe.
+const letters = [
+  'body { font-family: Arial, sans-serif }',
+  'body { font-family: Verdana, sans-serif }',
+  'body { font-family: Georgia, serif }',
+  'body { letter-spacing: 0.04em }',
+  'body { letter-spacing: 0.08em }',
+  'html { font-size: 125% }',
+  'html { font-size: 200% }',
+]
+
+for (const [state, answer] of [
+  ['IA ligada.', { json: { isEnabled: true } }],
+  ['IA desligada.', { json: { isEnabled: false } }],
+  ['Não deu para ver se a IA está ligada.', { status: 500, json: { title: 'Erro', status: 500 } }],
+] as const) {
+  test(`com qualquer letra, a lista fica parada quando chega: ${state}`, async ({
+    page,
+    broker,
+    session,
+  }) => {
+    const contact = await session.createContact({ name: 'Bia Exemplo', phone: '88999990004' })
+    const { date } = await session.getDay()
+    await session.call('POST', `/api/contacts/${contact.id}/next-actions`, {
+      type: 'BrokerTask',
+      dueAt: `${date}T23:59:00-03:00`,
+      note: 'Mandar o endereço',
+    })
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/settings/ai', async (route) => {
+      await released
+      await route.fulfill(answer)
+    })
+    await logIn(page, broker)
+    const item = page.getByRole('link', { name: /Bia Exemplo/ })
+    await expect(item).toBeVisible()
+    await page.evaluate(() => {
+      document.head.append(Object.assign(document.createElement('style'), { id: 'letter' }))
+    })
+    const findPositions = async () => {
+      const positions: Record<string, number> = {}
+      for (const width of [344, 360, 375, 390, 412, 1280]) {
+        await page.setViewportSize({ width, height: 800 })
+        for (const letter of letters) {
+          await page.evaluate((css) => {
+            document.getElementById('letter')!.textContent = css
+          }, letter)
+          positions[`${width} px, ${letter}`] = (await item.boundingBox())!.y
+        }
+      }
+      return positions
+    }
+    const before = await findPositions()
+
+    release()
+
+    await expect(page.getByText(state)).toBeVisible()
+    expect(await findPositions()).toEqual(before)
+  })
+}
+
 test('a tarefa concluída na ficha sai da lista do dia', async ({ page, broker, session }) => {
   const contact = await session.createContact({ name: 'João Exemplo', phone: '88999990002' })
   const { date } = await session.getDay()
