@@ -135,6 +135,8 @@ public class CreateBrokerCommandTests(CrimoApiFactory factory) : IClassFixture<C
         var start = new ProcessStartInfo(
             "dotnet", [typeof(CreateBrokerCommand).Assembly.Location, CreateBrokerCommand.Name, .. arguments])
         {
+            UseShellExecute = false,
+            CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
