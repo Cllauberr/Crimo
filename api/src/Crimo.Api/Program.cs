@@ -12,6 +12,7 @@ using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
 using Crimo.Application.Notifications;
 using Crimo.Application.Reactivation;
+using Crimo.Application.Spending;
 using Crimo.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -47,6 +48,10 @@ builder.Services.AddScoped<ReactivationBatchService>();
 builder.Services.AddScoped<IJobHandler, ReactivationHandler>();
 builder.Services.AddSingleton(new ReactivationRules(
     builder.Configuration.GetValue("Reactivation:MonthsWithoutContact", ReactivationRules.DefaultMonths)));
+builder.Services.AddScoped<SpendingService>();
+builder.Services.AddSingleton(new SpendingRules(
+    builder.Configuration.GetValue("Spending:DailyLimit", SpendingRules.DefaultDailyLimit),
+    builder.Configuration.GetValue("Spending:MessageCost", 0m)));
 builder.Services.AddScoped<IJobHandler, AnswerConversationHandler>();
 builder.Services.AddScoped<IJobHandler, SendMessageHandler>();
 builder.Services.AddScoped<IJobHandler, NotifyHandoffHandler>();

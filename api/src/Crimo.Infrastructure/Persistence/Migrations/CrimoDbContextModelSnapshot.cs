@@ -797,6 +797,27 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                     b.ToTable("reactivation_item", (string)null);
                 });
 
+            modelBuilder.Entity("Crimo.Domain.Spending.DailySpend", b =>
+                {
+                    b.Property<Guid>("BrokerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broker_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("amount");
+
+                    b.HasKey("BrokerId", "Day")
+                        .HasName("pk_daily_spend");
+
+                    b.ToTable("daily_spend", (string)null);
+                });
+
             modelBuilder.Entity("Crimo.Infrastructure.Identity.Broker", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1202,6 +1223,16 @@ namespace Crimo.Infrastructure.Persistence.Migrations
                         .HasForeignKey("MessageId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_reactivation_item_message_message_id");
+                });
+
+            modelBuilder.Entity("Crimo.Domain.Spending.DailySpend", b =>
+                {
+                    b.HasOne("Crimo.Infrastructure.Identity.Broker", null)
+                        .WithMany()
+                        .HasForeignKey("BrokerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_daily_spend_broker_broker_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

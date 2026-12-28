@@ -92,6 +92,7 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
     [InlineData("com o corretor")]
     [InlineData("IA desligada")]
     [InlineData("perdido")]
+    [InlineData("limite de gasto")]
     public async Task Situation_is_checked_again_right_before_the_message_leaves(string problem)
     {
         var action = await PrepareAsync();
@@ -272,6 +273,9 @@ public sealed class SendFollowUpTests(CrimoApiFactory factory) : ConversationTes
                 break;
             case "IA desligada":
                 context.Add(new AiSettings { BrokerId = Broker.Id, IsEnabled = false });
+                break;
+            case "limite de gasto":
+                await ReachSpendLimitAsync();
                 break;
             case "sem modelo":
                 Gateway.Templates.Clear();

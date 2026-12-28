@@ -93,6 +93,20 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
+    [Fact]
+    public async Task With_the_daily_limit_reached_the_batch_does_not_start()
+    {
+        var contact = await AddOneAsync();
+        await ReachSpendLimitAsync();
+        using var client = await LogInAsync();
+
+        using var response = await PostAsync(client, [contact.Id]);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("limite de gasto", await response.Content.ReadAsStringAsync(CancellationToken));
+        Assert.Empty(await JobsAsync(ReactivationJob.Type));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(21)]
@@ -167,7 +181,8 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
 
         var batch = await LatestAsync(client);
         Assert.Equal("Interrupted", batch.GetProperty("status").GetString());
-        Assert.Equal(["NotSent", "Waiting"], Items(batch).Select(item => item.Status));
+        // Itens criados no mesmo milissegundo não têm ordem certa.
+        Assert.Equal(["NotSent", "Waiting"], Items(batch).Select(item => item.Status).Order());
     }
 
     [Fact]
@@ -193,6 +208,7 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
     [InlineData("voltou a conversar", "Já voltou a conversar.")]
     [InlineData("IA desligada", "A IA está desligada.")]
     [InlineData("sem modelo", "Falta um modelo aprovado pelo WhatsApp.")]
+    [InlineData("limite de gasto", "O limite de gasto do dia foi atingido.")]
     [InlineData("falhou", "O sistema falhou.")]
     public async Task Situation_is_checked_again_when_the_turn_comes(string problem, string reason)
     {
@@ -342,6 +358,9 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
                 break;
             case "IA desligada":
                 context.Add(new AiSettings { BrokerId = Broker.Id, IsEnabled = false });
+                break;
+            case "limite de gasto":
+                await ReachSpendLimitAsync();
                 break;
             case "sem modelo":
                 Gateway.Templates.Clear();

@@ -4,6 +4,7 @@ using Crimo.Domain.Conversations;
 using Crimo.Domain.Knowledge;
 using Crimo.Domain.Notifications;
 using Crimo.Domain.Reactivation;
+using Crimo.Domain.Spending;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Jobs;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -44,6 +45,8 @@ public class CrimoDbContext(DbContextOptions<CrimoDbContext> options) : Identity
     public DbSet<ReactivationBatch> ReactivationBatches => Set<ReactivationBatch>();
 
     public DbSet<ReactivationItem> ReactivationItems => Set<ReactivationItem>();
+
+    public DbSet<DailySpend> DailySpends => Set<DailySpend>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 

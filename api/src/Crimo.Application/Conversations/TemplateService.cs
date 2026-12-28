@@ -1,4 +1,5 @@
 using Crimo.Application.Jobs;
+using Crimo.Application.Spending;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
@@ -11,6 +12,7 @@ public class TemplateService(
     IConversationRepository conversations,
     IWhatsAppGateway whatsApp,
     MessageSender sender,
+    SpendingService spending,
     IJobQueue jobs,
     TimeProvider clock)
 {
@@ -26,7 +28,8 @@ public class TemplateService(
         FindObstacle(
             target,
             templateName,
-            await conversations.CountUnansweredTemplatesAsync(target.Conversation.Id, cancellationToken));
+            await conversations.CountUnansweredTemplatesAsync(target.Conversation.Id, cancellationToken))
+        ?? await FindSpendObstacleAsync(target, cancellationToken);
 
     /// <param name="unanswered">Modelos seguidos que o cliente não respondeu.</param>
     public static string? FindObstacle(ConversationTarget target, string templateName, int unanswered) =>
@@ -69,7 +72,9 @@ public class TemplateService(
             return;
         }
 
-        if (FindObstacle(target, message.TemplateName!) is { } obstacle)
+        var found = FindObstacle(target, message.TemplateName!) ?? await FindSpendObstacleAsync(target, cancellationToken);
+
+        if (found is { } obstacle)
         {
             await GiveUpAsync(job, obstacle, cancellationToken);
             return;
@@ -116,6 +121,9 @@ public class TemplateService(
         await conversations.SaveAsync(cancellationToken);
         await conversations.CommitAsync(cancellationToken);
     }
+
+    private async Task<string?> FindSpendObstacleAsync(ConversationTarget target, CancellationToken cancellationToken) =>
+        await spending.IsLimitReachedAsync(target.Contact.BrokerId, cancellationToken) ? SpendingService.LimitReached : null;
 
     private async Task PostponeAsync(SendTemplateJob job, DateTimeOffset runAt, CancellationToken cancellationToken)
     {

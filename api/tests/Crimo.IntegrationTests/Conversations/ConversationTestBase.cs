@@ -7,6 +7,7 @@ using Crimo.Application.Contacts;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Application.Notifications;
+using Crimo.Application.Spending;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
@@ -106,6 +107,14 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
         await scope.ServiceProvider.GetRequiredService<NextActionService>().CreateAsync(
             Broker.Id, conversation.ContactId, NextActionType.FollowUp, Clock.GetUtcNow().AddDays(7), null, CancellationToken);
         return conversation.ContactId;
+    }
+
+    /// <summary>O corretor já gastou hoje tudo o que podia.</summary>
+    protected async Task ReachSpendLimitAsync()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SpendingService>()
+            .RegisterAsync(Broker.Id, SpendingRules.DefaultDailyLimit);
     }
 
     protected static async Task GiveControlAsync(AnswerConversationJob job, ConversationControl control)
