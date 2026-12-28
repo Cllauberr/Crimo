@@ -103,7 +103,7 @@ public static class ChangePasswordCommand
     }
 
     /// <summary>O EF às vezes embrulha o erro do banco em outra exceção.</summary>
-    private static bool IsDatabaseError(Exception? exception) =>
+    internal static bool IsDatabaseError(Exception? exception) =>
         exception is not null && (exception is DbException || IsDatabaseError(exception.InnerException));
 
     private static async Task<int> FailAsync(TextWriter output, string message)

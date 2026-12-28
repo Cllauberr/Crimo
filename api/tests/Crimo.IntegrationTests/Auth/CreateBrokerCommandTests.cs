@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Crimo.Api.Auth;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -92,20 +93,80 @@ public class CreateBrokerCommandTests(CrimoApiFactory factory) : IClassFixture<C
     public async Task Redirected_input_gives_the_password_only_once()
     {
         var email = $"{Guid.NewGuid():N}@exemplo.test";
-        var start = new ProcessStartInfo("dotnet", [typeof(CreateBrokerCommand).Assembly.Location, CreateBrokerCommand.Name])
+
+        var (exitCode, _) = await RunProgramAsync($"Corretor Exemplo\n{email}\nsenha ficticia 123\n");
+
+        Assert.Equal(0, exitCode);
+        Assert.True(await ExistsAsync(email));
+    }
+
+    [Theory]
+    [InlineData("senha-no-comando")]
+    [InlineData("-p=senha-no-comando")]
+    public async Task Password_in_the_command_is_refused_without_showing_it(string argument)
+    {
+        var (exitCode, output) = await RunProgramAsync(string.Empty, argument);
+
+        Assert.Equal(1, exitCode);
+        // Só trechos sem acento: sem janela, o programa escreve na codificação padrão do Windows.
+        Assert.Contains("criar-corretor: a senha", output);
+        Assert.Contains("pode vir no comando. Corretor", output);
+        Assert.DoesNotContain("senha-no-comando", output);
+    }
+
+    [Fact]
+    public async Task Database_down_gets_a_clear_message()
+    {
+        // A porta 1 recusa a conexão na hora.
+        await using var offline = factory.WithWebHostBuilder(builder => builder.UseSetting(
+            "ConnectionStrings:Crimo", "Host=127.0.0.1;Port=1;Database=crimo_test;Username=x;Password=x"));
+        using var input = new StringReader("Corretor Exemplo\na@exemplo.test\n");
+        using var output = new StringWriter();
+
+        var exitCode = await CreateBrokerCommand.RunAsync(
+            offline.Services, input, output, () => "senha ficticia 123");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Não foi possível usar o banco", output.ToString());
+    }
+
+    private static async Task<(int ExitCode, string Output)> RunProgramAsync(string answers, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(
+            "dotnet", [typeof(CreateBrokerCommand).Assembly.Location, CreateBrokerCommand.Name, .. arguments])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
+            RedirectStandardError = true,
         };
         start.Environment["ConnectionStrings__Crimo"] = TestDatabase.ConnectionString;
         using var process = Process.Start(start)!;
-        await process.StandardInput.WriteAsync($"Corretor Exemplo\n{email}\nsenha ficticia 123\n");
-        process.StandardInput.Close();
-        await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, process.ExitCode);
-        Assert.True(await ExistsAsync(email));
+        // Se a recusa deixar de existir, a API sobe e não termina sozinha.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+
+            if (answers.Length > 0)
+            {
+                await process.StandardInput.WriteAsync(answers);
+            }
+
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(timeout.Token);
+            return (process.ExitCode, await output + await error);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill();
+            }
+        }
     }
 
     private async Task<(int ExitCode, string Output)> RunInTerminalAsync(string name, string email, params string[] passwords)

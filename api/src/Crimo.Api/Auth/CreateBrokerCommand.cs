@@ -8,6 +8,8 @@ public static class CreateBrokerCommand
 {
     public const string Name = "criar-corretor";
 
+    public const string NoArguments = $"Rode só criar-corretor: a senha não pode vir no comando. {NotCreated}";
+
     private const string NotCreated = "Corretor não criado.";
 
     /// <param name="readPassword">
@@ -43,7 +45,19 @@ public static class CreateBrokerCommand
 
         await using var scope = services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Broker>>();
-        var result = await users.CreateAsync(new Broker { Name = name, Email = email, UserName = email }, password);
+        IdentityResult result;
+
+        try
+        {
+            result = await users.CreateAsync(new Broker { Name = name, Email = email, UserName = email }, password);
+        }
+        catch (Exception exception) when (ChangePasswordCommand.IsDatabaseError(exception))
+        {
+            // Se a conexão cai durante a gravação, não há como saber se o banco chegou a gravar.
+            await output.WriteLineAsync(
+                "Não foi possível usar o banco, e o corretor pode não ter sido criado. Confira se o banco está no ar e tente de novo.");
+            return 1;
+        }
 
         foreach (var error in result.Errors)
         {

@@ -24,6 +24,12 @@ if (args is [ChangePasswordCommand.Name, ..] && (args.Length > 1 || Console.IsIn
     return 1;
 }
 
+if (args is [CreateBrokerCommand.Name, _, ..])
+{
+    await Console.Out.WriteLineAsync(CreateBrokerCommand.NoArguments);
+    return 1;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // O registro padrão de cada pedido inclui o endereço, e a busca leva nome e telefone de cliente.
@@ -31,9 +37,10 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 // A fila de trabalhos é lida a cada segundo; registrar cada consulta esconderia o resto.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
 
-if (args is [ChangePasswordCommand.Name])
+if (args is [ChangePasswordCommand.Name] || (args is [CreateBrokerCommand.Name] && !Console.IsInputRedirected))
 {
     // Com o banco fora do ar, o erro técnico encheria a tela e esconderia o aviso do comando.
+    // Na automação, que redireciona a entrada, ele fica para ajudar a achar a causa.
     builder.Logging.ClearProviders();
 }
 
