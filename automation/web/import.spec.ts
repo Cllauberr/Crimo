@@ -63,6 +63,30 @@ test('o corretor importa a lista, corrige a linha com erro e repete sem duplicar
   await expect(page.getByRole('link', { name: /José Exemplo/ })).toBeVisible()
 })
 
+test('endereço em mais de uma linha não vira um cliente falso', async ({
+  page,
+  broker,
+  session,
+}) => {
+  await logIn(page, broker)
+  await page.goto('/clientes/importar')
+  await checkList(page, [
+    'Maria Exemplo,"Rua A, 10',
+    '63700-000",88999990001',
+    'João Exemplo,88999990002,"Rua B',
+    'Crateús, 88999990009, recado"',
+  ])
+  await expectNoSideScroll(page)
+  await page.getByRole('button', { name: 'Importar 1 cliente' }).click()
+
+  await expect(page.getByText('1 cliente novo entrou.')).toBeVisible()
+  await expect(page.getByText('2 linhas não entraram.')).toBeVisible()
+  const { items } = await session.call<Schemas['ContactPage']>('GET', '/api/contacts')
+  expect(items.map(({ name, phone }) => [name, phone])).toEqual([
+    ['Maria Exemplo', '+5588999990001'],
+  ])
+})
+
 test('a resposta se perde depois de gravar, e repetir não duplica', async ({
   page,
   broker,
