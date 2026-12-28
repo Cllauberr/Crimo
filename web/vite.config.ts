@@ -47,5 +47,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test-setup.ts',
+    // Maior que a espera por um elemento, para a falha dizer o que faltou na tela.
+    testTimeout: 15_000,
   },
 })

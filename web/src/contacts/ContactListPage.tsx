@@ -77,6 +77,12 @@ export function ContactListPage() {
           Retomar clientes antigos
         </Link>
         <Link
+          to="/clientes/importar"
+          className="flex min-h-11 items-center font-medium text-teal-700 underline"
+        >
+          Importar clientes
+        </Link>
+        <Link
           to="/clientes/baixar"
           className="flex min-h-11 items-center font-medium text-teal-700 underline"
         >

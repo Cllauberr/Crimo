@@ -6,6 +6,7 @@ import { ContactPage } from './contacts/ContactPage'
 import { EditContactPage } from './contacts/EditContactPage'
 import { NewContactPage } from './contacts/NewContactPage'
 import { ExportPage } from './exports/ExportPage'
+import { ImportPage } from './imports/ImportPage'
 import { FaqListPage } from './knowledge/FaqListPage'
 import { FaqPage } from './knowledge/FaqPage'
 import { PropertyListPage } from './knowledge/PropertyListPage'
@@ -26,6 +27,7 @@ export function App() {
           <Route path="/clientes" element={<ContactListPage />} />
           <Route path="/clientes/novo" element={<NewContactPage />} />
           <Route path="/clientes/antigos" element={<OldContactsPage />} />
+          <Route path="/clientes/importar" element={<ImportPage />} />
           <Route path="/clientes/baixar" element={<ExportPage />} />
           <Route path="/clientes/:contactId" element={<ContactPage />} />
           <Route path="/clientes/:contactId/editar" element={<EditContactPage />} />

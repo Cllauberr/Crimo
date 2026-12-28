@@ -85,6 +85,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Importar em lote, sem aceite (RF-020) */
+        post: operations["importContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{contactId}": {
         parameters: {
             query?: never;
@@ -515,6 +532,15 @@ export interface components {
             phone: string;
             source?: string;
         };
+        ContactImport: {
+            contacts: components["schemas"]["ContactCreate"][];
+        };
+        ImportResult: {
+            created: number;
+            alreadyExisting: number;
+            /** @description Uma frase por linha recusada, com a posição dela na lista */
+            invalid: string[];
+        };
         ContactDetail: {
             contact: components["schemas"]["Contact"];
             conversation: components["schemas"]["Conversation"];
@@ -892,6 +918,32 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             409: components["responses"]["E409"];
+        };
+    };
+    importContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactImport"];
+            };
+        };
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
         };
     };
     getContact: {
