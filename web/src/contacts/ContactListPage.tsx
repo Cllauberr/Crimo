@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
 import { useContactList } from './contacts'
@@ -10,6 +10,12 @@ const typingPause = 300
 
 export function ContactListPage() {
   const [params, setParams] = useSearchParams()
+  const state = useLocation().state as { erased?: boolean } | null
+  const justErased = Boolean(state?.erased)
+  // A busca e o filtro trocam o endereço e perdem o estado dele; o aviso continua até sair da tela.
+  const [showsErased] = useState(justErased)
+  const erasedNotice = useRef<HTMLParagraphElement>(null)
+  const navigate = useNavigate()
   const search = params.get('busca') ?? ''
   const stage = stages.find((name) => name === params.get('etapa'))
   const [text, setText] = useState(search)
@@ -25,6 +31,14 @@ export function ContactListPage() {
     if (search !== sentSearch) setText(search)
     setSentSearch(undefined)
   }
+
+  useEffect(() => {
+    if (!justErased) return
+    // A ficha sumiu com o botão que tinha o foco.
+    erasedNotice.current?.focus()
+    // O navegador guarda o estado do endereço, e o aviso voltaria ao recarregar ou ao voltar.
+    void navigate('/clientes', { replace: true })
+  }, [justErased, navigate])
 
   // Busca só depois de uma pausa, para não fazer um pedido a cada letra.
   useEffect(() => {
@@ -45,6 +59,16 @@ export function ContactListPage() {
           Novo cliente
         </Link>
       </header>
+      {showsErased && (
+        <p
+          ref={erasedNotice}
+          role="status"
+          tabIndex={-1}
+          className="rounded-lg bg-teal-50 p-3 text-teal-900"
+        >
+          Os dados do cliente foram excluídos.
+        </p>
+      )}
       <Link
         to="/clientes/antigos"
         className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"

@@ -73,6 +73,31 @@ export function useUpdateContact(contactId: string) {
   )
 }
 
+/** Não usa useSave: o cadastro deixa de existir, e não há o que atualizar na ficha. */
+export function useEraseContact(contactId: string, onErased: () => void) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async () => {
+      const { error, response } = await api.DELETE('/api/contacts/{contactId}', {
+        params: { path: { contactId } },
+      })
+      // 404: já foi excluído, aqui mesmo sem que a resposta chegasse ou em outro aparelho.
+      if (!response.ok && response.status !== 404) throw new ApiError(error, response.status)
+    },
+    onSuccess: () => {
+      // Sai da ficha antes de apagar a cópia dela; aberta, ela pediria de novo um cliente que não existe.
+      onErased()
+      // O que foi salvo antes também fica guardado, com o nome, o telefone e as mensagens.
+      queryClient.getMutationCache().clear()
+      queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey.includes(contactId) })
+      void queryClient.resetQueries({ queryKey: ['contacts', 'list'] })
+      void queryClient.resetQueries({ queryKey: ['day'] })
+      void queryClient.resetQueries({ queryKey: ['reactivation'] })
+    },
+  })
+}
+
 export function useChangeStage(contactId: string) {
   return useSave((body: Schemas['StageChange']) =>
     api.PUT('/api/contacts/{contactId}/stage', { params: { path: { contactId } }, body }),

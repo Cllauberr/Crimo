@@ -3,6 +3,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { ConsentSection } from './ConsentSection'
 import { useContactDetail } from './contacts'
 import { ConversationSection } from './ConversationSection'
+import { EraseSection } from './EraseSection'
 import { FactsSection } from './FactsSection'
 import { formatPhone } from './formatPhone'
 import { NextActionsSection } from './NextActionsSection'
@@ -66,6 +67,7 @@ export function ContactPage() {
       <NextActionsSection contact={contact} actions={nextActions} />
       <FactsSection contactId={contact.id} facts={facts} />
       <ConversationSection contactId={contact.id} conversation={conversation} />
+      <EraseSection contactId={contact.id} />
     </main>
   )
 }
