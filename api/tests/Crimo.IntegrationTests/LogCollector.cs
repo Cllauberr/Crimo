@@ -12,7 +12,7 @@ internal sealed class LogCollector : ILoggerProvider, ILogger
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull
     {
-        Entries.Enqueue(state.ToString()!);
+        Entries.Enqueue($"{state} {ValuesOf(state)}");
         return null;
     }
 
@@ -20,7 +20,11 @@ internal sealed class LogCollector : ILoggerProvider, ILogger
 
     public void Log<TState>(
         LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-        Entries.Enqueue($"{formatter(state, exception)} {exception}");
+        Entries.Enqueue($"{formatter(state, exception)} {ValuesOf(state)} {exception} {exception?.Message}");
+
+    /// <summary>Os valores separados, que um log em JSON gravaria além da frase.</summary>
+    private static string ValuesOf<TState>(TState state) =>
+        state is IEnumerable<KeyValuePair<string, object?>> values ? string.Join(' ', values) : string.Empty;
 
     public void Dispose()
     {
