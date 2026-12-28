@@ -326,6 +326,41 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
             await client.GetFromJsonAsync<PilotReport>("/api/reports/pilot", CancellationToken));
     }
 
+    [Theory]
+    [InlineData("a IA leu o pedido")]
+    [InlineData("o corretor registrou a recusa")]
+    public async Task Who_only_asked_to_stop_after_the_batch_stays_out_of_the_pilot_report(string refusal)
+    {
+        await GoToMorningAsync();
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+        await StartAsync(client, [contact]);
+        await RunByTheClockAsync(minutes: 2);
+
+        using var received = await WhatsAppEvents.SendAsync(client, WhatsAppEvents.Change(
+            Broker.PhoneNumberId,
+            [WhatsAppEvents.Text(
+                WhatsAppEvents.NewId(), "Para de me mandar mensagem", Clock.GetUtcNow(), from: contact.Phone![1..])]));
+        Assert.Equal(HttpStatusCode.OK, received.StatusCode);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+
+        if (refusal == "a IA leu o pedido")
+        {
+            await RunAsync(Assert.Single(await JobsAsync(AnswerConversationJob.Type)));
+        }
+        else
+        {
+            using var registered = await client.PutAsJsonAsync(
+                $"/api/contacts/{contact.Id}/consent", new { status = "Revoked", origin = "Pediu no WhatsApp" }, CancellationToken);
+            Assert.True(registered.IsSuccessStatusCode);
+        }
+
+        await using var context = TestDatabase.CreateContext();
+        Assert.Equal(ConsentStatus.Revoked, (await context.Contacts.SingleAsync(item => item.Id == contact.Id, CancellationToken)).Consent);
+        var report = await client.GetFromJsonAsync<PilotReport>("/api/reports/pilot", CancellationToken);
+        Assert.Equal(0, report!.ReactivatedContacts);
+    }
+
     private Task<HttpClient> LogInAsync() => Broker.OpenSessionAsync(Factory.CreateClient());
 
     /// <summary>Amanhã às 9 horas, dentro do horário de envio.</summary>

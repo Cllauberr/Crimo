@@ -100,6 +100,37 @@ public class PilotReportTests(CrimoApiFactory factory) : IClassFixture<CrimoApiF
         Assert.Equal((1, 1, 1), Reactivation(await GetAsync(broker)));
     }
 
+    [Theory]
+    [InlineData("só pediu para parar", 0)]
+    [InlineData("pediu em duas mensagens", 0)]
+    [InlineData("pediu, e a nossa resposta não saiu", 0)]
+    [InlineData("conversou, teve resposta e depois parou", 1)]
+    [InlineData("parou e mais tarde voltou a escrever", 1)]
+    public async Task Who_only_asked_to_stop_is_not_back(string story, int expected)
+    {
+        var broker = await CreateBrokerAsync();
+        var (contact, conversation) = NewContact(broker);
+        var asked = Noon.AddMinutes(5);
+        var refusal = contact.RegisterConsent(ConsentStatus.Revoked, "Pediu no WhatsApp", asked.AddMinutes(1));
+        Message[] others = story switch
+        {
+            "pediu em duas mensagens" => [Received(conversation, asked.AddSeconds(5))],
+            "pediu, e a nossa resposta não saiu" => [Sent(conversation, asked.AddSeconds(5), status: MessageStatus.Failed)],
+            "conversou, teve resposta e depois parou" =>
+                [Sent(conversation, asked.AddSeconds(5)), Received(conversation, asked.AddSeconds(50))],
+            "parou e mais tarde voltou a escrever" => [Received(conversation, asked.AddHours(1))],
+            _ => [],
+        };
+        await SaveAsync(
+            [
+                contact, conversation, .. Reactivate(broker, contact, conversation, Noon),
+                Received(conversation, asked), refusal, .. others,
+                .. Move(contact, Noon.AddDays(1), Stage.Visit, Stage.Negotiation),
+            ]);
+
+        Assert.Equal((expected, expected, expected), Reactivation(await GetAsync(broker)));
+    }
+
     [Fact]
     public async Task Visit_and_proposal_before_the_answer_did_not_come_from_the_reactivation()
     {
