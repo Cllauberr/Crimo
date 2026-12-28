@@ -403,6 +403,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/pilot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Indicadores do piloto (RF-021) */
+        get: operations["getPilotReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -656,6 +673,19 @@ export interface components {
             /** @enum {string} */
             status: "Waiting" | "Sent" | "NotSent";
             reason: string | null;
+        };
+        /** @description Desde o começo do uso, só do próprio corretor. As definições são Hipótese (backlog, T-043). Excluir um cliente pode diminuir os números. */
+        PilotReport: {
+            /** @description Clientes que escreveram depois de receber a mensagem de um lote de retomada. Quem só pediu para parar não conta. */
+            reactivatedContacts: number;
+            /** @description Quantos deles foram para a etapa Visita depois dessa resposta. */
+            visitsFromReactivation: number;
+            /** @description Quantos deles foram para a etapa Negociação depois dessa resposta. O sistema não guarda propostas; a etapa Negociação é a que inclui a proposta (RN-015). */
+            proposalsFromReactivation: number;
+            /** @description Dias, no horário de Fortaleza, em que o corretor escreveu a um cliente ou mudou algo. Só abrir o sistema não conta, e não se sabe se houve lembrete. */
+            activeDays: number;
+            /** @description Mediana do tempo entre a primeira mensagem de quem procurou o corretor e a primeira resposta enviada, da IA ou do corretor. Quem ainda não teve resposta fica de fora. Nulo quando não há nenhuma. */
+            medianFirstResponseSeconds: number | null;
         };
     };
     responses: {
@@ -1500,6 +1530,27 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            401: components["responses"]["E401"];
+        };
+    };
+    getPilotReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PilotReport"];
                 };
             };
             401: components["responses"]["E401"];
