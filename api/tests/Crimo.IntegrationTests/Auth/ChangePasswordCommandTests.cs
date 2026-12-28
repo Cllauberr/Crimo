@@ -251,6 +251,8 @@ public class ChangePasswordCommandTests(CrimoApiFactory factory) : IClassFixture
     {
         var start = new ProcessStartInfo("dotnet", [typeof(ChangePasswordCommand).Assembly.Location, .. arguments])
         {
+            UseShellExecute = false,
+            CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

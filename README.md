@@ -40,6 +40,8 @@ Para criar o seu usuário, com a API parada, rode e responda às perguntas:
 dotnet run --project src/Crimo.Api -- criar-corretor
 ```
 
+Não escreva a senha na linha do comando: ela é pedida duas vezes e não aparece na tela. Para desistir, aperte Enter sem digitar a senha ou Ctrl+C. Use o terminal do Windows ou o do VS Code: no Git Bash, a senha pode aparecer, e o comando avisa quando isso vai acontecer.
+
 Para trocar a senha, inclusive se você a esqueceu, com a API parada, rode e responda às perguntas. Se ela estiver aberta em outro terminal, acrescente `--no-build` depois de `run`:
 
 ```
