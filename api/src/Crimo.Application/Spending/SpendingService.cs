@@ -4,7 +4,7 @@ namespace Crimo.Application.Spending;
 
 /// <summary>
 /// Limite diário de gasto (RNF-012). A conferência vem antes de cada consulta à IA e de cada mensagem do sistema, então
-/// o último gasto do dia pode passar um pouco do limite. O que o corretor escreve conta, mas nunca é barrado.
+/// o último gasto do dia pode passar um pouco do limite. A resposta já paga à IA também sai, se só faltou enviar. O que o corretor escreve conta, mas nunca é barrado.
 /// </summary>
 public class SpendingService(ISpendingRepository repository, SpendingRules rules, TimeProvider clock)
 {
