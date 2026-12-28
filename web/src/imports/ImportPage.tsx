@@ -5,7 +5,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
 import { TextArea } from '../ui/TextArea'
 import { findFailures, maxContacts, mayHaveEntered, useImportContacts } from './imports'
-import { parseList, toListText, type ListRow } from './parseList'
+import { parseList, toListText, type ContactList, type ListRow } from './parseList'
 import { ListFileError, readListFile } from './readListFile'
 
 type Outcome = {
@@ -18,7 +18,7 @@ type Outcome = {
 
 type Step =
   | { name: 'list'; isReturn: boolean }
-  | { name: 'check'; rows: ListRow[] }
+  | { name: 'check'; list: ContactList }
   | { name: 'done'; outcome: Outcome }
 
 /** Traz a lista de clientes antigos do corretor (RF-020). */
@@ -52,15 +52,15 @@ export function ImportPage() {
           toFix={toFix}
           isReturn={step.isReturn}
           onChange={setText}
-          onCheck={(rows) => {
+          onCheck={(list) => {
             setToFix([])
-            setStep({ name: 'check', rows })
+            setStep({ name: 'check', list })
           }}
         />
       )}
       {step.name === 'check' && (
         <CheckStep
-          rows={step.rows}
+          list={step.list}
           onBack={() => setStep({ name: 'list', isReturn: true })}
           onDone={(outcome) => setStep({ name: 'done', outcome })}
         />
@@ -76,7 +76,7 @@ type ListStepProps = {
   /** Veio de outra etapa desta tela, e não de fora. */
   isReturn: boolean
   onChange: (text: string) => void
-  onCheck: (rows: ListRow[]) => void
+  onCheck: (list: ContactList) => void
 }
 
 function ListStep({ text, toFix, isReturn, onChange, onCheck }: ListStepProps) {
@@ -85,15 +85,16 @@ function ListStep({ text, toFix, isReturn, onChange, onCheck }: ListStepProps) {
   const field = useRef<HTMLTextAreaElement>(null)
   const isFixing = toFix.length > 0
 
-  function check(list: string) {
-    const rows = parseList(list)
+  function check(content: string) {
+    const list = parseList(content)
+    const { rows } = list
     if (rows.length === 0) return refuse('Cole a lista ou escolha um arquivo com clientes.')
     if (rows.length > maxContacts) {
       return refuse(
         `A lista tem ${formatCount(rows.length, 'cliente', 'clientes')}, e o limite é ${maxContacts} por vez. Copie até ${maxContacts} linhas da planilha, importe e depois traga as outras.`,
       )
     }
-    onCheck(rows)
+    onCheck(list)
   }
 
   function refuse(message: string) {
@@ -175,12 +176,13 @@ function ListStep({ text, toFix, isReturn, onChange, onCheck }: ListStepProps) {
 }
 
 type CheckStepProps = {
-  rows: ListRow[]
+  list: ContactList
   onBack: () => void
   onDone: (outcome: Outcome) => void
 }
 
-function CheckStep({ rows, onBack, onDone }: CheckStepProps) {
+function CheckStep({ list, onBack, onDone }: CheckStepProps) {
+  const { rows, unusedColumns } = list
   const save = useImportContacts()
   const isBusy = useRef(false)
   const isRepeat = useRef(false)
@@ -216,6 +218,9 @@ function CheckStep({ rows, onBack, onDone }: CheckStepProps) {
           {withProblem.length > 0 &&
             ` ${formatCount(withProblem.length, 'linha com problema não entra', 'linhas com problema não entram')}: volte para corrigir agora ou corrija depois.`}
         </p>
+        {unusedColumns.length > 0 && (
+          <p>Estas colunas da lista não serão importadas: {unusedColumns.join(', ')}.</p>
+        )}
         <ul className="list-disc rounded-lg bg-amber-50 p-3 pl-8 text-amber-900">
           <li>
             Eles entram sem aceite: o sistema não começa conversa com eles até você registrar o

@@ -259,3 +259,11 @@ test('arquivo que não é texto ou grande demais avisa e mantém o que foi colad
   expect(field()).toHaveValue('Maria;88999990001')
   expect(button('Conferir lista')).toBeEnabled()
 })
+
+test('a conferência diz quais colunas não serão importadas', async () => {
+  await openImport(() => answer(1))
+
+  await check('Nome;Telefone;Bairro;Renda\nMaria;88999990001;Centro;1000')
+
+  expect(screen.getByText(/não serão importadas: Bairro, Renda\.$/)).toBeVisible()
+})
