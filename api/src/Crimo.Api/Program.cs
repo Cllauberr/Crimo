@@ -22,6 +22,7 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 // A fila de trabalhos é lida a cada segundo; registrar cada consulta esconderia o resto.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
 
+builder.Services.AddSafeLogging();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemFormat.Apply);
 // Pedido malformado é erro de quem chama: responde 400 sem lançar exceção nem encher o log.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
