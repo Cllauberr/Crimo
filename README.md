@@ -40,6 +40,14 @@ Para criar o seu usuário, com a API parada, rode e responda às perguntas:
 dotnet run --project src/Crimo.Api -- criar-corretor
 ```
 
+Para trocar a senha, inclusive se você a esqueceu, com a API parada, rode e responda às perguntas. Se ela estiver aberta em outro terminal, acrescente `--no-build` depois de `run`:
+
+```
+dotnet run --project src/Crimo.Api -- trocar-senha
+```
+
+A senha nova é pedida duas vezes e não aparece na tela. A troca encerra todas as sessões abertas, em todos os aparelhos, e também o bloqueio por tentativas erradas. Para desistir, aperte Enter sem digitar a senha ou Ctrl+C. Use o terminal do Windows ou o do VS Code: o comando recusa senha escrita na mesma linha ou vinda de um arquivo, e no Git Bash ele pode não funcionar.
+
 ### Conversar como um cliente fictício
 
 Nenhuma mensagem sai do computador: o WhatsApp e a IA são simulados. Só na primeira vez, na pasta `api`, invente um segredo, que assina as mensagens recebidas:

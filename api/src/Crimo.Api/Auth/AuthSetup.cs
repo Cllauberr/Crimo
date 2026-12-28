@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 
@@ -43,6 +44,7 @@ public static class AuthSetup
                 options.Cookie.SecurePolicy = securePolicy;
                 options.ExpireTimeSpan = TimeSpan.FromDays(7);
                 options.SlidingExpiration = true;
+                options.Events.OnValidatePrincipal = RefuseRevokedSessionAsync;
                 options.Events.OnRedirectToLogin = context =>
                 {
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -82,5 +84,19 @@ public static class AuthSetup
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// O padrão do Identity só confere o carimbo de segurança a cada 30 minutos e renova o cookie a cada conferência,
+    /// o que poderia reabrir a sessão de quem acabou de sair. Aqui a conferência é em todo pedido e não renova nada.
+    /// </summary>
+    private static async Task RefuseRevokedSessionAsync(CookieValidatePrincipalContext context)
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<Broker>>();
+
+        if (await signIn.ValidateSecurityStampAsync(context.Principal) is null)
+        {
+            context.RejectPrincipal();
+        }
     }
 }

@@ -17,12 +17,25 @@ using Crimo.Application.Reactivation;
 using Crimo.Application.Spending;
 using Crimo.Infrastructure;
 
+// Antes de tudo, porque a configuração lê os argumentos e poderia mostrar em um erro a senha posta ali.
+if (args is [ChangePasswordCommand.Name, ..] && (args.Length > 1 || Console.IsInputRedirected))
+{
+    await Console.Out.WriteLineAsync(ChangePasswordCommand.TerminalOnly);
+    return 1;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // O registro padrão de cada pedido inclui o endereço, e a busca leva nome e telefone de cliente.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 // A fila de trabalhos é lida a cada segundo; registrar cada consulta esconderia o resto.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+
+if (args is [ChangePasswordCommand.Name])
+{
+    // Com o banco fora do ar, o erro técnico encheria a tela e esconderia o aviso do comando.
+    builder.Logging.ClearProviders();
+}
 
 builder.Services.AddSafeLogging();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemFormat.Apply);
@@ -69,6 +82,18 @@ var app = builder.Build();
 if (args is [CreateBrokerCommand.Name])
 {
     return await CreateBrokerCommand.RunAsync(app.Services, Console.In, Console.Out);
+}
+
+if (args is [ChangePasswordCommand.Name])
+{
+    return await ChangePasswordCommand.RunAsync(app.Services, Console.In, ReadPassword, Console.Out);
+
+    static string ReadPassword()
+    {
+        var password = HiddenInput.ReadLine(() => Console.ReadKey(intercept: true));
+        Console.WriteLine();
+        return password;
+    }
 }
 
 if (args is [SimulateContactCommand.Name])
