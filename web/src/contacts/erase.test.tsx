@@ -204,3 +204,25 @@ test('dois toques no mesmo instante excluem uma vez só, também ao tentar de no
   expect(await screen.findByText('Os dados do cliente foram excluídos.')).toBeVisible()
   expect(erasures()).toHaveLength(2)
 })
+
+test('voltar logo depois de excluir não esconde a exclusão em andamento', async () => {
+  let fail!: (error: Error) => void
+  const { erasures } = await openContact(
+    () => new Promise<Response>((_, reject) => (fail = reject)),
+  )
+
+  act(() => {
+    screen.getByRole('button', { name: 'Excluir de vez' }).click()
+    screen.getByRole('button', { name: 'Voltar' }).click()
+  })
+
+  expect(await screen.findByRole('button', { name: 'Excluindo…' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Voltar' })).toBeDisabled()
+  await waitFor(() => expect(erasures()).toHaveLength(1))
+  fail(new TypeError('Failed to fetch'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+
+  expect(screen.getByRole('button', { name: 'Excluir dados do cliente' })).toBeVisible()
+})

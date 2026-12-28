@@ -52,6 +52,11 @@ function Confirmation({ contactId, onClose }: { contactId: string; onClose: () =
     erase.mutate(undefined, { onError: () => (isBusy.current = false) })
   }
 
+  function handleClose() {
+    // Fechar esconderia uma exclusão em andamento, e pareceria que ela foi cancelada.
+    if (!isBusy.current) onClose()
+  }
+
   return (
     <div
       role="group"
@@ -80,7 +85,7 @@ function Confirmation({ contactId, onClose }: { contactId: string; onClose: () =
       <button
         type="button"
         disabled={erase.isPending}
-        onClick={onClose}
+        onClick={handleClose}
         className={secondaryButton}
       >
         Voltar
