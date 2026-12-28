@@ -40,8 +40,15 @@ async function downloadFile(kind: ExportKind, signal: AbortSignal) {
   if (!response.ok) throw new ApiError(error, response.status)
 
   const content = await readToEnd(response)
+  await confirmSession(signal)
   signal.throwIfAborted()
   save(content, name)
+}
+
+/** O corretor pode ter saído em outra aba durante o download, e o arquivo tem dados dos clientes. */
+async function confirmSession(signal: AbortSignal) {
+  const { error, response } = await api.GET('/api/auth/me', { signal })
+  if (!response.ok) throw new ApiError(error, response.status)
 }
 
 /** A API corta a conexão quando falha no meio, e então a leitura dá erro em vez de terminar. */

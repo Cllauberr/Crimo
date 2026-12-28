@@ -180,6 +180,33 @@ test('com a sessão expirada, volta para a entrada', async () => {
   expect(saved).toEqual([])
 })
 
+test.each([
+  ['a sessão acabou', loggedOut, () => screen.findByRole('button', { name: 'Entrar' })],
+  [
+    'não dá para conferir a sessão',
+    () => {
+      throw new TypeError('Failed to fetch')
+    },
+    () => screen.findByText(/Sem conexão/),
+  ],
+])('se %s durante o download, nada é salvo', async (_, checkSession, findResult) => {
+  const { answer, finish } = waitingAnswer()
+  let isDownloading = false
+  await openExports({
+    'GET /api/auth/me': () => (isDownloading ? checkSession() : loggedIn()),
+    'GET /api/exports/history': answer,
+  })
+  await userEvent.click(button('Baixar histórico'))
+  await screen.findByText(/Baixando…/)
+
+  isDownloading = true
+  finish(csv())
+
+  expect(await findResult()).toBeVisible()
+  expect(saved).toEqual([])
+  expect(inMemory.size).toBe(0)
+})
+
 test('sair da tela cancela o download', async () => {
   const { answer, finish } = waitingAnswer()
   let signal!: AbortSignal
