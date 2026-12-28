@@ -181,7 +181,8 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
 
         var batch = await LatestAsync(client);
         Assert.Equal("Interrupted", batch.GetProperty("status").GetString());
-        Assert.Equal(["NotSent", "Waiting"], Items(batch).Select(item => item.Status));
+        // Itens criados no mesmo milissegundo não têm ordem certa.
+        Assert.Equal(["NotSent", "Waiting"], Items(batch).Select(item => item.Status).Order());
     }
 
     [Fact]
