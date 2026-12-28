@@ -88,6 +88,8 @@ export function useEraseContact(contactId: string, onErased: () => void) {
     onSuccess: () => {
       // Sai da ficha antes de apagar a cópia dela; aberta, ela pediria de novo um cliente que não existe.
       onErased()
+      // O que foi salvo antes também fica guardado, com o nome, o telefone e as mensagens.
+      queryClient.getMutationCache().clear()
       queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey.includes(contactId) })
       void queryClient.resetQueries({ queryKey: ['contacts', 'list'] })
       void queryClient.resetQueries({ queryKey: ['day'] })
