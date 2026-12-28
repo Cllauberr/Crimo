@@ -175,5 +175,7 @@ public class ExportContactsTests(CrimoApiFactory factory) : IClassFixture<CrimoA
             await Task.Yield();
             throw new InvalidOperationException();
         }
+
+        public IAsyncEnumerable<HistoryItem> StreamHistoryAsync(Guid brokerId) => throw new NotSupportedException();
     }
 }

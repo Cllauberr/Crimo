@@ -16,6 +16,9 @@ public static class ExportEndpoints
         "Última mensagem", "Cadastrado em", "Código do cliente",
     ];
 
+    private static readonly string[] HistoryHeader =
+        ["Nome", "Telefone", "Data", "Tipo", "Quem", "Situação", "Texto", "Código do cliente"];
+
     public static void MapExportEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/exports");
@@ -28,6 +31,7 @@ public static class ExportEndpoints
         });
 
         group.MapGet("/contacts", ExportContacts);
+        group.MapGet("/history", ExportHistory);
     }
 
     private static PushStreamHttpResult ExportContacts(
@@ -36,6 +40,14 @@ public static class ExportEndpoints
             "clientes.csv",
             ContactHeader,
             exports.StreamContactsAsync(user.GetBrokerId()).Select(ToRow),
+            cancellationToken);
+
+    private static PushStreamHttpResult ExportHistory(
+        ClaimsPrincipal user, IExportRepository exports, CancellationToken cancellationToken) =>
+        CsvFile.Create(
+            "historico.csv",
+            HistoryHeader,
+            exports.StreamHistoryAsync(user.GetBrokerId()).Select(ToRow),
             cancellationToken);
 
     private static IReadOnlyList<string?> ToRow(Contact contact) =>
@@ -51,4 +63,21 @@ public static class ExportEndpoints
         ExportTexts.Of(contact.CreatedAt),
         contact.Id.ToString(),
     ];
+
+    private static IReadOnlyList<string?> ToRow(HistoryItem item)
+    {
+        var (type, status, text) = HistoryTexts.Describe(item);
+
+        return
+        [
+            item.ContactName,
+            ExportTexts.OfPhone(item.ContactPhone),
+            ExportTexts.Of(item.OccurredAt),
+            type,
+            HistoryTexts.OfAuthor(item.Author),
+            status,
+            text,
+            item.ContactId.ToString(),
+        ];
+    }
 }
