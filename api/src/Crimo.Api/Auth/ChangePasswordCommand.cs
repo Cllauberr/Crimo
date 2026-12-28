@@ -4,7 +4,6 @@ using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Crimo.Api.Auth;
 
@@ -34,26 +33,12 @@ public static class ChangePasswordCommand
                 return await FailAsync(output, $"Corretor não encontrado. {NotChanged}");
             }
 
-            var minLength = services.GetRequiredService<IOptions<IdentityOptions>>().Value.Password.RequiredLength;
-            await output.WriteAsync($"Senha nova ({minLength} caracteres ou mais, não aparece na tela): ");
-            var password = readPassword();
+            var (password, refusal) = await HiddenPasswordPrompt.AskTwiceAsync(
+                services, "Senha nova", "Troca cancelada.", readPassword, output);
 
-            if (password.Length == 0)
+            if (refusal is not null)
             {
-                return await FailAsync(output, $"Troca cancelada. {NotChanged}");
-            }
-
-            if (string.IsNullOrWhiteSpace(password) || password.Length < minLength || password.Length > LoginRequest.MaxLength)
-            {
-                return await FailAsync(
-                    output, $"A senha precisa ter de {minLength} a {LoginRequest.MaxLength} caracteres, e não só espaços. {NotChanged}");
-            }
-
-            await output.WriteAsync("Repita a senha nova: ");
-
-            if (readPassword() != password)
-            {
-                return await FailAsync(output, $"As senhas são diferentes. {NotChanged}");
+                return await FailAsync(output, $"{refusal} {NotChanged}");
             }
 
             await using var scope = services.CreateAsyncScope();
