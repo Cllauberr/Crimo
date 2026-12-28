@@ -123,12 +123,40 @@ test.each([
   openApp(page, { ...user, [route]: () => (isBroken ? fail() : Response.json(report)) })
   expect(await screen.findByRole('alert')).toHaveTextContent(message)
   expect(screen.queryByRole('term')).not.toBeInTheDocument()
+  expect(screen.queryByText(/última vez/)).not.toBeInTheDocument()
   isBroken = false
 
   await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
 
   expect(await screen.findByText('12 dias')).toBeVisible()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('se a atualização falha, diz que os números são da última vez', async () => {
+  let isOffline = false
+  const { queryClient } = openApp(page, {
+    ...user,
+    [route]: () => {
+      if (isOffline) throw new TypeError('Failed to fetch')
+      return Response.json(report)
+    },
+  })
+  await screen.findByText('12 dias')
+  expect(screen.queryByText(/última vez/)).not.toBeInTheDocument()
+  isOffline = true
+
+  void queryClient.refetchQueries({ queryKey: ['pilot-report'] })
+
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('Sem conexão')
+  expect(alert).toHaveTextContent('Os números abaixo são da última vez que carregaram.')
+  expect(screen.getByText('12 dias')).toBeVisible()
+  isOffline = false
+
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+  await waitFor(() => expect(screen.queryByText(/última vez/)).not.toBeInTheDocument())
+  expect(screen.getByText('12 dias')).toBeVisible()
 })
 
 test('sessão expirada volta para a entrada', async () => {

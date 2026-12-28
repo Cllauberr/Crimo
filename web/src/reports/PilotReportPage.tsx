@@ -24,7 +24,13 @@ export function PilotReportPage() {
       </header>
 
       {report.isPending && <p role="status">Carregando…</p>}
-      {report.error && <ErrorMessage error={report.error} onRetry={() => report.refetch()} />}
+      {report.error && (
+        <ErrorMessage error={report.error} onRetry={() => report.refetch()}>
+          {report.data && (
+            <p className="mt-1 text-sm">Os números abaixo são da última vez que carregaram.</p>
+          )}
+        </ErrorMessage>
+      )}
       {report.data && <Indicators report={report.data} />}
     </main>
   )

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
@@ -180,4 +180,49 @@ test('se falhar, a tela diz e deixa tentar de novo', async () => {
 
   expect(await screen.findByText('Os dados do cliente foram excluídos.')).toBeVisible()
   expect(erasures()).toHaveLength(2)
+})
+
+test('dois toques no mesmo instante excluem uma vez só, também ao tentar de novo', async () => {
+  let isOffline = true
+  const { erasures } = await openContact(() => {
+    if (isOffline) throw new TypeError('Failed to fetch')
+    return erased()
+  })
+  const tapTwiceAtOnce = () =>
+    act(() => {
+      const button = screen.getByRole('button', { name: 'Excluir de vez' })
+      button.click()
+      button.click()
+    })
+
+  tapTwiceAtOnce()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão')
+  expect(erasures()).toHaveLength(1)
+  isOffline = false
+
+  tapTwiceAtOnce()
+  expect(await screen.findByText('Os dados do cliente foram excluídos.')).toBeVisible()
+  expect(erasures()).toHaveLength(2)
+})
+
+test('voltar logo depois de excluir não esconde a exclusão em andamento', async () => {
+  let fail!: (error: Error) => void
+  const { erasures } = await openContact(
+    () => new Promise<Response>((_, reject) => (fail = reject)),
+  )
+
+  act(() => {
+    screen.getByRole('button', { name: 'Excluir de vez' }).click()
+    screen.getByRole('button', { name: 'Voltar' }).click()
+  })
+
+  expect(await screen.findByRole('button', { name: 'Excluindo…' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Voltar' })).toBeDisabled()
+  await waitFor(() => expect(erasures()).toHaveLength(1))
+  fail(new TypeError('Failed to fetch'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+
+  expect(screen.getByRole('button', { name: 'Excluir dados do cliente' })).toBeVisible()
 })
