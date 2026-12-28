@@ -6,6 +6,7 @@ using Crimo.Application.Jobs;
 using Crimo.Application.Knowledge;
 using Crimo.Application.Notifications;
 using Crimo.Application.Reactivation;
+using Crimo.Application.Reports;
 using Crimo.Application.Spending;
 using Crimo.Infrastructure.Assistant;
 using Crimo.Infrastructure.Contacts;
@@ -16,6 +17,7 @@ using Crimo.Infrastructure.Knowledge;
 using Crimo.Infrastructure.Notifications;
 using Crimo.Infrastructure.Persistence;
 using Crimo.Infrastructure.Reactivation;
+using Crimo.Infrastructure.Reports;
 using Crimo.Infrastructure.Spending;
 using Crimo.Infrastructure.WhatsApp;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<ISpendingRepository, SpendingRepository>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IExportRepository, ExportRepository>();
+        services.AddScoped<IReportRepository, ReportRepository>();
 
         services.AddSingleton<IWhatsAppGateway, SimulatedWhatsAppGateway>();
         services.AddSingleton<IPushGateway, SimulatedPushGateway>();
