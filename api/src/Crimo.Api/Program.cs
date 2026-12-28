@@ -5,6 +5,7 @@ using Crimo.Api.Conversations;
 using Crimo.Api.Exports;
 using Crimo.Api.Knowledge;
 using Crimo.Api.Reactivation;
+using Crimo.Api.Reports;
 using Crimo.Api.Settings;
 using Crimo.Api.Simulation;
 using Crimo.Application.Contacts;
@@ -94,6 +95,7 @@ app.MapKnowledgeEndpoints();
 app.MapSettingsEndpoints();
 app.MapReactivationEndpoints();
 app.MapExportEndpoints();
+app.MapReportEndpoints();
 app.MapClockEndpoints();
 
 await app.RunAsync();
