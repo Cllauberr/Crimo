@@ -28,6 +28,8 @@ test('o corretor baixa os clientes e o histórico em planilha', async ({
   await page.getByRole('link', { name: 'Clientes' }).click()
   await page.getByRole('link', { name: 'Baixar dados' }).click()
   await expectNoSideScroll(page)
+  // Vazios, mas já na página: só assim o leitor de tela anuncia o primeiro "Baixando…".
+  await expect(page.getByRole('status')).toHaveCount(2)
 
   const contacts = await download(page, 'Baixar clientes')
 
@@ -52,6 +54,33 @@ test('o corretor baixa os clientes e o histórico em planilha', async ({
   expect(history.text.endsWith('"\r\n')).toBe(true)
   await expect(page.getByText('Arquivo pronto.')).toBeVisible()
   await expectNoSideScroll(page)
+})
+
+test('sair em outra aba durante o download não deixa salvar o arquivo', async ({
+  page,
+  broker,
+  session,
+}) => {
+  await session.createContact({ name: 'Ana Exemplo', phone: '88999990004' })
+  const files: string[] = []
+  page.on('download', (file) => files.push(file.suggestedFilename()))
+  await logIn(page, broker)
+  await page.goto('/clientes/baixar')
+  // Segura o arquivo, já enviado pela API, até a sessão acabar.
+  await page.route('**/api/exports/contacts', async (route) => {
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    const otherTab = await page.context().newPage()
+    await otherTab.goto('/hoje')
+    await otherTab.getByRole('button', { name: 'Sair' }).click()
+    await expect(otherTab.getByRole('button', { name: 'Entrar' })).toBeVisible()
+    await route.fulfill({ response })
+  })
+
+  await page.getByRole('button', { name: 'Baixar clientes' }).click()
+
+  await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
+  expect(files).toEqual([])
 })
 
 test('download cortado no meio mostra o erro, não salva e deixa tentar de novo', async ({
