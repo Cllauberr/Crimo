@@ -174,7 +174,6 @@ describe.each([
       'Rua A| 10\n63700-000',
       'Rua A| 10\r\n63.700-000',
       'Rua A| 10\nCentro| 63700000',
-      'Rua A| 10\nCrateús| 88999990009| recado',
       'Rua A\nCrateús',
     ]) {
       expect(read(`${header}Maria|"${address}"|88999990001${after}`)).toEqual([
@@ -193,20 +192,43 @@ describe.each([
       ['Maria', '88999990001'],
       ['João', '88999990002'],
     ])
-    // Pode ser também um cliente depois de aspas esquecidas: fica em uma linha só, para conferir.
-    expect(
-      read(`${header}Maria|88999990001|"Rua A| 10\nCrateús| 88999990009| recado"${after}`),
-    ).toEqual([
-      ['Maria', '88999990001', 'conferir'],
-      ['João', '88999990002'],
-    ])
-    // Igual a dois clientes de três colunas: separa, mas nenhum fica pronto.
-    expect(
-      read(`${header}Maria|88999990001|"Rua A\nCrateús| 88999990009| recado"${after}`),
-    ).toEqual([
-      ['Maria', '88999990001', 'conferir'],
-      ['Crateús', '88999990009', 'conferir'],
-      ['João', '88999990002'],
+    // Igual a um cliente depois de aspas esquecidas: separa, mas nenhum fica pronto.
+    for (const street of ['Rua A', 'Rua A| 10']) {
+      expect(
+        read(`${header}Maria|88999990001|"${street}\nCrateús| 88999990009| recado"${after}`),
+      ).toEqual([
+        ['Maria', '88999990001', 'conferir'],
+        ['Crateús', '88999990009', 'conferir'],
+        ['João', '88999990002'],
+      ])
+    }
+  })
+
+  test.each([
+    ['sem cabeçalho', ''],
+    ['com cabeçalho', 'Nome|Endereço|Telefone\n'],
+  ])('telefone entre as aspas nunca deixa um cliente pronto com o do outro, %s', (_, header) => {
+    for (const middle of [
+      'Ana|Rua B|88999990002',
+      'Ana|Rua B|99999-0002',
+      'Ana|Rua B|9999-0002',
+      'Ana|Rua B|+683 12345',
+      'Ana (88) 99999-0002',
+      'Ana / tel. 88 99999-0002 / recado',
+    ]) {
+      const rows = read(
+        `${header}Zé|"Rua A\n${middle}\nBia|Rua C"|88999990003\nCaio|Rua D|88999990004`,
+      )
+      expect(rows.map(([name, , state]) => [name!.slice(0, 3).trim(), state])).toEqual([
+        ['Zé', 'conferir'],
+        ['Ana', 'conferir'],
+        ['Bia', 'conferir'],
+        ['Cai', undefined],
+      ])
+    }
+    expect(read(`${header}Maria|"Rua A| 10\nCrateús| 88999990009| recado"|88999990001`)).toEqual([
+      ['Maria', expect.any(String), 'conferir'],
+      ['Crateús', expect.any(String), 'conferir'],
     ])
   })
 
@@ -247,7 +269,6 @@ test('muitos endereços de várias linhas não travam a tela', () => {
     Array.from({ length: 5000 }, (_, i) => `Cliente ${i},8899999${1000 + i},"${address}"`)
   const start = performance.now()
   expect(rowsOf(people('Rua A, 10\n63700-000').join('\n'))).toHaveLength(5000)
-  expect(rowsOf(people('Rua A, 10\nCrateús, 88999990009, x').join('\n'))).toHaveLength(5000)
   expect(rowsOf(people('Rua A\nCrateús, 88999990009, x').join('\n'))).toHaveLength(10_000)
   expect(rowsOf(`Zé,88999990001,"casa\n${'Ana,88999990002,x\n'.repeat(5000)}"`)).not.toEqual([])
   expect(performance.now() - start).toBeLessThan(2000)

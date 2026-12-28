@@ -92,10 +92,11 @@ function splitCells(text: string, separator: string): SplitRow[] {
     quotedCell.lastIndex = plainCell.lastIndex = position
     const quoted = quotedCell.exec(text)
     const row = rows.at(-1)!
-    const reading = quoted && readQuotes(quoted[1]!, quoted[2]!, row.cells, separator)
-    const isQuoted = quoted && reading !== 'cut'
-    if (reading === 'doubtful' || reading === 'cut') row.isDoubtful = true
-    if (quoted && reading === 'cut') doubtEnd = Math.max(doubtEnd, position + quoted[0].length)
+    const isQuoted = quoted && !mayJoinContacts(quoted[1]!)
+    if (quoted && !isQuoted) {
+      row.isDoubtful = true
+      doubtEnd = Math.max(doubtEnd, position + quoted[0].length)
+    }
     const [all = '', content = '', found] = (isQuoted ? quoted : plainCell.exec(text)) ?? []
     row.cells.push(cleanCell(isQuoted ? content.replaceAll('""', '"') : content))
     position += all.length
@@ -109,37 +110,24 @@ function splitCells(text: string, separator: string): SplitRow[] {
 }
 
 /**
- * Aspas que fecham em outra linha podem ser um endereço ou aspas esquecidas, que juntariam dois
- * clientes. 'whole' é uma coluna só, 'doubtful' também, mas o corretor confere, e 'cut' separa as
- * linhas, também para conferir.
+ * Aspas esquecidas em uma linha e fechadas em outra juntariam clientes, e um ficaria com o telefone
+ * do outro. Um endereço com telefone tem a mesma forma: as linhas ficam separadas, para conferir.
  */
-function readQuotes(
-  content: string,
-  ending: string,
-  previous: string[],
-  separator: string,
-): 'whole' | 'doubtful' | 'cut' {
-  if (!/[\r\n]/.test(content) || !content.includes(separator) || !hasPhone(content)) return 'whole'
-
-  const [first = '', ...others] = content.split(/[\r\n]+/)
-  const startsWithPhone = hasPhone(first)
-  // Sem telefone antes da quebra, a primeira linha ainda não é um cliente que outro possa seguir.
-  if (!startsWithPhone && !previous.some(looksLikePhone)) return 'whole'
-
-  // Juntar daria ao primeiro cliente o telefone do segundo, que vem depois das aspas.
-  if (ending === separator) return startsWithPhone ? 'cut' : 'doubtful'
-  const countCells = (line: string) => line.split(separator).length
-  const size = previous.length + countCells(first)
-  return others.every((line) => countCells(line) === size) ? 'cut' : 'doubtful'
+function mayJoinContacts(content: string) {
+  return /[\r\n]/.test(content) && hasPhone(content)
 }
 
+/** Procura também no meio de um texto. Oito números seguidos não contam: podem ser um CEP. */
 function hasPhone(text: string) {
-  return text.split(/[\t;,\r\n]/).some((part) => looksLikePhone(part.trim()))
-}
-
-/** Um CEP tem 8 números, como um telefone sem DDD. */
-function looksLikePhone(cell: string) {
-  return isPhone(cell) && !/^\d{2}\.?\d{3}-?\d{3}$/.test(cell)
+  return text
+    .replace(/\b(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.?\d{3}\p{Pd}\d{3})\b/gu, 'CPF ou CEP')
+    .split(/[^\d \u00A0().+\p{Pd}\p{Cf}]+/u)
+    .some(
+      (part) =>
+        countDigits(part) >= 9 ||
+        (part.includes('+') && countDigits(part) >= 8) ||
+        /(^|\D)\d{4}\p{Pd}\d{4}(\D|$)/u.test(part),
+    )
 }
 
 /** Tira também o apóstrofo que a exportação põe na frente do que a planilha leria como fórmula. */
