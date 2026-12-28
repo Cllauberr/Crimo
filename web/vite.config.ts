@@ -31,7 +31,18 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': 'http://localhost:5080' },
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5080',
+        // Quando a API corta a resposta no meio, o Vite deixaria a tela esperando para sempre.
+        configure: (proxy) =>
+          proxy.on('proxyRes', (answer, _request, response) =>
+            answer.on('close', () => {
+              if (!answer.complete) response.destroy()
+            }),
+          ),
+      },
+    },
   },
   test: {
     environment: 'jsdom',
