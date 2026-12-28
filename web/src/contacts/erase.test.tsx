@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
@@ -178,6 +178,29 @@ test('se falhar, a tela diz e deixa tentar de novo', async () => {
   isOffline = false
   await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
 
+  expect(await screen.findByText('Os dados do cliente foram excluídos.')).toBeVisible()
+  expect(erasures()).toHaveLength(2)
+})
+
+test('dois toques no mesmo instante excluem uma vez só, também ao tentar de novo', async () => {
+  let isOffline = true
+  const { erasures } = await openContact(() => {
+    if (isOffline) throw new TypeError('Failed to fetch')
+    return erased()
+  })
+  const tapTwiceAtOnce = () =>
+    act(() => {
+      const button = screen.getByRole('button', { name: 'Excluir de vez' })
+      button.click()
+      button.click()
+    })
+
+  tapTwiceAtOnce()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão')
+  expect(erasures()).toHaveLength(1)
+  isOffline = false
+
+  tapTwiceAtOnce()
   expect(await screen.findByText('Os dados do cliente foram excluídos.')).toBeVisible()
   expect(erasures()).toHaveLength(2)
 })

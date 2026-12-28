@@ -40,8 +40,17 @@ function Confirmation({ contactId, onClose }: { contactId: string; onClose: () =
     navigate('/clientes', { replace: true, state: { erased: true } }),
   )
   const heading = useRef<HTMLHeadingElement>(null)
+  const isBusy = useRef(false)
 
   useEffect(() => heading.current?.focus(), [])
+
+  function handleErase() {
+    // O botão só trava no desenho seguinte; dois toques rápidos fariam o pedido duas vezes.
+    if (isBusy.current) return
+    isBusy.current = true
+    // Só o erro libera: depois de excluir, a tela muda e não há o que pedir de novo.
+    erase.mutate(undefined, { onError: () => (isBusy.current = false) })
+  }
 
   return (
     <div
@@ -63,7 +72,7 @@ function Confirmation({ contactId, onClose }: { contactId: string; onClose: () =
       <button
         type="button"
         disabled={erase.isPending}
-        onClick={() => erase.mutate()}
+        onClick={handleErase}
         className={dangerButton}
       >
         {erase.isPending ? 'Excluindo…' : 'Excluir de vez'}
