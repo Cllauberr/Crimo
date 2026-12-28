@@ -16,7 +16,12 @@ const maria: Contact = {
   lastMessageAt: null,
 }
 
-async function openContact(erase: () => Response | Promise<Response>) {
+const erased = () => new Response(null, { status: 204 })
+
+async function openContact(
+  erase: () => Response | Promise<Response>,
+  answers: Parameters<typeof openApp>[1] = {},
+) {
   const app = openApp(`/clientes/${maria.id}`, {
     'GET /api/auth/me': loggedIn,
     [`GET /api/contacts/${maria.id}`]: () =>
@@ -28,39 +33,121 @@ async function openContact(erase: () => Response | Promise<Response>) {
       }),
     [`DELETE /api/contacts/${maria.id}`]: erase,
     'GET /api/contacts': () => Response.json({ items: [], nextCursor: null }),
+    ...answers,
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Excluir dados do cliente' }))
   const erasures = () => app.requests.filter((item) => item.method === 'DELETE')
-  return { ...app, erasures }
+  /** Tudo o que o React Query guarda: o que foi lido e o que foi salvo. */
+  const memory = () =>
+    JSON.stringify([
+      app.queryClient
+        .getQueryCache()
+        .getAll()
+        .map((query) => [query.queryKey, query.state]),
+      app.queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state),
+    ])
+  return { ...app, erasures, memory }
+}
+
+async function loseContact() {
+  await userEvent.selectOptions(screen.getByLabelText('Etapa do cliente'), 'Perdido')
+  await userEvent.type(screen.getByLabelText('Motivo da perda'), 'Comprou com o primo')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar etapa' }))
 }
 
 test('só exclui depois da confirmação, e volta para a lista com o aviso', async () => {
-  const { erasures, queryClient } = await openContact(() => new Response(null, { status: 204 }))
+  const { erasures } = await openContact(erased)
   expect(screen.getByRole('heading', { name: 'Excluir os dados deste cliente?' })).toHaveFocus()
   expect(erasures()).toHaveLength(0)
   expect((await axe.run(document.querySelector('main')!)).violations).toEqual([])
 
   await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
 
-  expect(await screen.findByText('Os dados do cliente foram excluídos.')).toBeVisible()
+  const notice = await screen.findByText('Os dados do cliente foram excluídos.')
+  expect(notice).toBeVisible()
+  expect(notice).toHaveFocus()
+  expect((await axe.run(document.querySelector('main')!)).violations).toEqual([])
   expect(screen.getByTestId('address')).toHaveTextContent(/^\/clientes$/)
   expect(erasures()).toHaveLength(1)
   expect(erasures()[0]!.headers.get('X-CSRF-Token')).toBe('codigo-de-teste')
-  // Nada do cliente fica guardado na memória do aparelho.
-  await waitFor(() =>
-    expect(
-      JSON.stringify(
-        queryClient
-          .getQueryCache()
-          .getAll()
-          .map((query) => query.state.data),
-      ),
-    ).not.toContain('Maria'),
-  )
+})
+
+test('nada do que foi lido ou salvo do cliente fica na memória', async () => {
+  const { memory } = await openContact(erased, {
+    [`PUT /api/contacts/${maria.id}/stage`]: () => Response.json({ ...maria, stage: 'Lost' }),
+  })
+  await loseContact()
+  await waitFor(() => expect(memory()).toContain('"status":"success","variables":{"stage":"Lost"'))
+  expect(memory()).toContain('Maria')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
+  await screen.findByText('Os dados do cliente foram excluídos.')
+
+  await waitFor(() => expect(memory()).not.toMatch(/Maria|99999|primo/))
+  expect(memory()).not.toContain(maria.id)
+})
+
+test.each([
+  ['dá certo', () => Response.json({ ...maria, stage: 'Lost' })],
+  ['não acha mais o cliente', () => Response.json({ title: 'Não encontrado.' }, { status: 404 })],
+])('salvamento que termina depois da exclusão e %s não traz os dados de volta', async (_, end) => {
+  let finishSaving!: (response: Response) => void
+  const { memory, requests } = await openContact(erased, {
+    [`PUT /api/contacts/${maria.id}/stage`]: () =>
+      new Promise<Response>((resolve) => (finishSaving = resolve)),
+  })
+  await loseContact()
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
+  await screen.findByText('Os dados do cliente foram excluídos.')
+  await screen.findByText('Você ainda não cadastrou clientes.')
+  expect(memory()).not.toMatch(/Maria|99999|primo/)
+  const reads = () => requests.filter(({ url }) => new URL(url).pathname === '/api/contacts').length
+  const readsBefore = reads()
+
+  finishSaving(end())
+
+  // Ao terminar, o salvamento pede a lista de novo.
+  await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore))
+  await screen.findByText('Você ainda não cadastrou clientes.')
+  expect(memory()).not.toMatch(/Maria|99999|primo/)
+  expect(memory()).not.toContain(maria.id)
+})
+
+test('o aviso fica durante a busca e o filtro, e não volta depois de sair da lista', async () => {
+  const { requests } = await openContact(erased)
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
+  const notice = await screen.findByText('Os dados do cliente foram excluídos.')
+
+  await userEvent.selectOptions(screen.getByLabelText('Etapa'), 'Perdido')
+  await userEvent.type(screen.getByRole('searchbox'), 'Bia')
+  await waitFor(() => expect(requests.at(-1)!.url).toContain('search=Bia'))
+  expect(notice).toBeVisible()
+  expect(screen.getByRole('searchbox')).toHaveFocus()
+
+  await userEvent.click(screen.getByRole('link', { name: 'Novo cliente' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar do navegador' }))
+
+  expect(await screen.findByRole('heading', { name: 'Clientes' })).toBeVisible()
+  expect(screen.queryByText('Os dados do cliente foram excluídos.')).not.toBeInTheDocument()
+})
+
+test('o aviso não volta quando a lista não foi filtrada', async () => {
+  await openContact(erased)
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
+  await screen.findByText('Os dados do cliente foram excluídos.')
+
+  await userEvent.click(screen.getByRole('link', { name: 'Novo cliente' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar do navegador' }))
+
+  expect(await screen.findByRole('heading', { name: 'Clientes' })).toBeVisible()
+  expect(screen.queryByText('Os dados do cliente foram excluídos.')).not.toBeInTheDocument()
 })
 
 test('voltar não exclui e devolve o foco', async () => {
-  const { erasures } = await openContact(() => new Response(null, { status: 204 }))
+  const { erasures } = await openContact(erased)
 
   await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
 

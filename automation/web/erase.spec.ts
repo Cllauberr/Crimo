@@ -18,9 +18,16 @@ test('excluir os dados do cliente tira ele da lista e da ficha', async ({
   await expectNoSideScroll(page)
   await page.getByRole('button', { name: 'Excluir de vez' }).click()
 
-  await expect(page.getByText('Os dados do cliente foram excluídos.')).toBeInViewport()
+  const notice = page.getByText('Os dados do cliente foram excluídos.')
+  await expect(notice).toBeInViewport()
+  await expect(notice).toBeFocused()
   await expect(page.getByText('Bia Exemplo')).toBeVisible()
   await expect(page.getByText('Ana Exemplo')).toBeHidden()
+
+  await page.reload()
+
+  await expect(page.getByText('Bia Exemplo')).toBeVisible()
+  await expect(notice).toBeHidden()
 
   await page.goto(`/clientes/${contact.id}`)
 
