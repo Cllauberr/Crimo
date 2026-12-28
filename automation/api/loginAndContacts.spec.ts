@@ -12,6 +12,8 @@ test('sem entrar, nenhuma rota do corretor responde', async ({ request }) => {
     '/api/faqs',
     '/api/settings/ai',
     '/api/reactivation/candidates',
+    '/api/exports/contacts',
+    '/api/exports/history',
   ]
 
   for (const path of paths) {
