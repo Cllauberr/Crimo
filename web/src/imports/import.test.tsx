@@ -117,6 +117,30 @@ test('mostra a linha original de quem falhou e deixa corrigir só essas', async 
   ])
 })
 
+test('a linha com aspas duvidosas não vai para a API e volta para corrigir', async () => {
+  const { sent } = await openImport(() =>
+    answer(1, 0, ['Linha 1: Nome recusado.', 'Linha 3: Outro erro.']),
+  )
+  await check(
+    'Ana,88999990003,x\nMaria,88999990001,"Rua A\nCrateús, 88999990009, recado"\nJoão,88999990002,x\nBia,88999990004,x',
+  )
+
+  expect(section('Linhas com problema').getAllByText(/^Confira as aspas/)).toHaveLength(2)
+  await userEvent.click(button('Importar 3 clientes'))
+
+  // A posição que a API devolve é a do que foi enviado, sem as duvidosas.
+  expect(await screen.findByText('4 linhas não entraram.')).toBeVisible()
+  expect((await sent(0)).map(({ name }) => name)).toEqual(['Ana', 'João', 'Bia'])
+  const failures = section('Linhas que não entraram').getAllByRole('listitem')
+  expect(failures.map((item) => item.textContent)).toEqual([
+    expect.stringMatching(/^AnaLinha 1 .*Nome recusado\.$/),
+    expect.stringMatching(/^MariaLinha 2 .*Confira as aspas/),
+    expect.stringMatching(/^CrateúsLinha 3 .*Confira as aspas/),
+    expect.stringMatching(/^BiaLinha 5 .*Outro erro\.$/),
+  ])
+  await expectAccessible()
+})
+
 test('sem nenhuma linha pronta, não oferece importar, e voltar mantém o texto', async () => {
   await openImport(() => answer(0))
   await check('Maria sem telefone')

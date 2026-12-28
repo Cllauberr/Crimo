@@ -195,10 +195,19 @@ function CheckStep({ list, onBack, onDone }: CheckStepProps) {
     // O botão só trava no desenho seguinte; dois toques rápidos fariam o pedido duas vezes.
     if (isBusy.current) return
     isBusy.current = true
-    // Vai a lista inteira, até o que já está marcado: quem decide o que entra é a API.
-    save.mutate(rows, {
-      onSuccess: (result) =>
-        onDone({ ...result, ...findFailures(rows, result), isRepeat: isRepeat.current }),
+    // Vai até o que já está marcado, porque quem decide é a API. Só o duvidoso fica: ela o aceitaria.
+    const doubtful = rows.filter((row) => row.isDoubtful)
+    const sent = rows.filter((row) => !row.isDoubtful)
+    save.mutate(sent, {
+      onSuccess: (result) => {
+        const { failures, otherFailures } = findFailures(sent, result)
+        onDone({
+          ...result,
+          failures: [...doubtful, ...failures].sort((one, other) => one.line - other.line),
+          otherFailures,
+          isRepeat: isRepeat.current,
+        })
+      },
       onError: (error) => {
         isBusy.current = false
         if (mayHaveEntered(error)) isRepeat.current = true

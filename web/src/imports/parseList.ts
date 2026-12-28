@@ -5,6 +5,8 @@ export type ListRow = {
   phone: string
   source?: string
   problem?: string
+  /** Pode ter nome e telefone válidos e ainda assim estar errada: só entra depois de corrigida. */
+  isDoubtful?: boolean
 }
 
 export type ContactList = {
@@ -24,24 +26,30 @@ type FoundContact = {
   used: (number | undefined)[]
 }
 
+type SplitRow = { cells: string[]; isDoubtful?: boolean }
+
+const doubt =
+  'Confira as aspas e as quebras de linha: pode haver dois clientes juntos ou um endereço cortado.'
+
 /** Acima disso, a coluna não é um nome com telefone, e procurar travaria a tela. */
 const maxGuessLength = 500
 
 /** Entende uma lista colada de planilha, um CSV ou um texto com nome e telefone em cada linha. */
 export function parseList(text: string): ContactList {
   const lines = splitCells(text, findSeparator(text))
-    .map((cells, index) => ({ line: index + 1, cells }))
+    .map((row, index) => ({ line: index + 1, ...row }))
     .filter(({ cells }) => cells.some(Boolean))
   const header = lines[0]?.cells ?? []
   const columns = findColumns(header)
   const cpfAt = header.findIndex((cell) => /^cpf\b/i.test(cell))
   const unused = new Set<number>()
 
-  const rows = lines.slice(columns ? 1 : 0).map(({ line, cells }) => {
+  const rows = lines.slice(columns ? 1 : 0).map(({ line, cells, isDoubtful }) => {
     const { used, ...contact } = columns ? pickColumns(cells, columns) : guessContact(cells, cpfAt)
     cells.forEach((cell, index) => {
       if (cell && !used.includes(index)) unused.add(index)
     })
+    if (isDoubtful) return { line, ...contact, problem: doubt, isDoubtful }
     return { line, ...contact, problem: findProblem(contact.name, contact.phone) }
   })
 
@@ -70,36 +78,68 @@ function findSeparator(text: string) {
   return ['\t', ';', ','].reduce((best, next) => (count(next) > count(best) ? next : best))
 }
 
-function splitCells(text: string, separator: string) {
+function splitCells(text: string, separator: string): SplitRow[] {
   const ending = `(${separator}|\\r\\n?|\\n|$)`
   // Aspas só valem quando fecham no fim da coluna. Soltas, elas engoliriam as linhas seguintes.
   const quotedCell = new RegExp(` *"([^"]*(?:""[^"]*)*)" *${ending}`, 'y')
   const plainCell = new RegExp(`([^${separator}\\r\\n]*)${ending}`, 'y')
-  const rows: string[][] = [[]]
+  const rows: SplitRow[] = [{ cells: [] }]
   let position = 0
+  let doubtEnd = 0
   let end: string | undefined
 
   do {
     quotedCell.lastIndex = plainCell.lastIndex = position
     const quoted = quotedCell.exec(text)
-    const isQuoted = quoted && !joinsLines(quoted[1]!, separator)
+    const row = rows.at(-1)!
+    const reading = quoted && readQuotes(quoted[1]!, quoted[2]!, row.cells, separator)
+    const isQuoted = quoted && reading !== 'cut'
+    if (reading === 'doubtful' || reading === 'cut') row.isDoubtful = true
+    if (quoted && reading === 'cut') doubtEnd = Math.max(doubtEnd, position + quoted[0].length)
     const [all = '', content = '', found] = (isQuoted ? quoted : plainCell.exec(text)) ?? []
-    rows.at(-1)!.push(cleanCell(isQuoted ? content.replaceAll('""', '"') : content))
-    if (found && found !== separator) rows.push([])
+    row.cells.push(cleanCell(isQuoted ? content.replaceAll('""', '"') : content))
     position += all.length
+    if (found && found !== separator) {
+      rows.push(position < doubtEnd ? { cells: [], isDoubtful: true } : { cells: [] })
+    }
     end = found
   } while (end)
 
   return rows
 }
 
-/** Aspas esquecidas em uma linha e fechadas em outra juntariam dois clientes em um. */
-function joinsLines(content: string, separator: string) {
-  return (
-    /[\r\n]/.test(content) &&
-    content.includes(separator) &&
-    content.split(/[\t;,\r\n]/).some((part) => isPhone(part.trim()))
-  )
+/**
+ * Aspas que fecham em outra linha podem ser um endereço ou aspas esquecidas, que juntariam dois
+ * clientes. 'whole' é uma coluna só, 'doubtful' também, mas o corretor confere, e 'cut' separa as
+ * linhas, também para conferir.
+ */
+function readQuotes(
+  content: string,
+  ending: string,
+  previous: string[],
+  separator: string,
+): 'whole' | 'doubtful' | 'cut' {
+  if (!/[\r\n]/.test(content) || !content.includes(separator) || !hasPhone(content)) return 'whole'
+
+  const [first = '', ...others] = content.split(/[\r\n]+/)
+  const startsWithPhone = hasPhone(first)
+  // Sem telefone antes da quebra, a primeira linha ainda não é um cliente que outro possa seguir.
+  if (!startsWithPhone && !previous.some(looksLikePhone)) return 'whole'
+
+  // Juntar daria ao primeiro cliente o telefone do segundo, que vem depois das aspas.
+  if (ending === separator) return startsWithPhone ? 'cut' : 'doubtful'
+  const countCells = (line: string) => line.split(separator).length
+  const size = previous.length + countCells(first)
+  return others.every((line) => countCells(line) === size) ? 'cut' : 'doubtful'
+}
+
+function hasPhone(text: string) {
+  return text.split(/[\t;,\r\n]/).some((part) => looksLikePhone(part.trim()))
+}
+
+/** Um CEP tem 8 números, como um telefone sem DDD. */
+function looksLikePhone(cell: string) {
+  return isPhone(cell) && !/^\d{2}\.?\d{3}-?\d{3}$/.test(cell)
 }
 
 /** Tira também o apóstrofo que a exportação põe na frente do que a planilha leria como fórmula. */

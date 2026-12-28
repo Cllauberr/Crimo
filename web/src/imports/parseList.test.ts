@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { parseList, toListText } from './parseList'
 
 const rowsOf = (text: string) => parseList(text).rows
@@ -152,6 +152,105 @@ test('aspas que só fecham em outra linha não juntam dois clientes', () => {
     ['Bia', '88999990003'],
   ])
   expect(contactsOf('Zé;88999990001;"casa\nAna;88999990002;lote"')).toHaveLength(2)
+})
+
+describe.each([
+  ['vírgula', ','],
+  ['ponto e vírgula', ';'],
+  ['tabulação', '\t'],
+])('coluna com várias linhas, separada por %s', (_, separator) => {
+  // "|" marca o separador, também dentro das aspas.
+  const read = (text: string) =>
+    rowsOf(text.replaceAll('|', separator)).map(({ name, phone, isDoubtful }) =>
+      isDoubtful ? [name, phone, 'conferir'] : [name, phone],
+    )
+
+  test.each([
+    ['sem cabeçalho', ''],
+    ['com cabeçalho', 'Nome|Endereço|Telefone\n'],
+  ])('endereço no meio fica inteiro, %s', (_, header) => {
+    const after = '\nJoão|Centro|88999990002'
+    for (const address of [
+      'Rua A| 10\n63700-000',
+      'Rua A| 10\r\n63.700-000',
+      'Rua A| 10\nCentro| 63700000',
+      'Rua A| 10\nCrateús| 88999990009| recado',
+      'Rua A\nCrateús',
+    ]) {
+      expect(read(`${header}Maria|"${address}"|88999990001${after}`)).toEqual([
+        ['Maria', '88999990001'],
+        ['João', '88999990002'],
+      ])
+    }
+  })
+
+  test.each([
+    ['sem cabeçalho', ''],
+    ['com cabeçalho', 'Nome|Telefone|Endereço\n'],
+  ])('endereço no fim não cria cliente falso pronto, %s', (_, header) => {
+    const after = '\nJoão|88999990002|Centro'
+    expect(read(`${header}Maria|88999990001|"Rua A| 10\n63700-000"${after}`)).toEqual([
+      ['Maria', '88999990001'],
+      ['João', '88999990002'],
+    ])
+    // Pode ser também um cliente depois de aspas esquecidas: fica em uma linha só, para conferir.
+    expect(
+      read(`${header}Maria|88999990001|"Rua A| 10\nCrateús| 88999990009| recado"${after}`),
+    ).toEqual([
+      ['Maria', '88999990001', 'conferir'],
+      ['João', '88999990002'],
+    ])
+    // Igual a dois clientes de três colunas: separa, mas nenhum fica pronto.
+    expect(
+      read(`${header}Maria|88999990001|"Rua A\nCrateús| 88999990009| recado"${after}`),
+    ).toEqual([
+      ['Maria', '88999990001', 'conferir'],
+      ['Crateús', '88999990009', 'conferir'],
+      ['João', '88999990002'],
+    ])
+  })
+
+  test('aspas esquecidas separam os clientes, e só as linhas delas ficam para conferir', () => {
+    const [ana, bia, caio] = ['Ana|88999990002', 'Bia|88999990003', 'Caio|88999990004']
+    expect(read(`"Zé|88999990001\n${ana}\nBia"|88999990003\n${caio}`)).toEqual([
+      ['"Zé', '88999990001', 'conferir'],
+      ['Ana', '88999990002', 'conferir'],
+      ['Bia"', '88999990003', 'conferir'],
+      ['Caio', '88999990004'],
+    ])
+    expect(read(`Zé|88999990001|"casa\n${ana}|lote"\n${bia}|casa`)).toEqual([
+      ['Zé', '88999990001', 'conferir'],
+      ['Ana', '88999990002', 'conferir'],
+      ['Bia', '88999990003'],
+    ])
+    // O telefone de Ana não pode ir para Zé.
+    expect(read(`Zé|"Rua A| 10|88999990001\nAna|Rua B"|88999990002`)).toEqual([
+      ['Zé', '88999990001', 'conferir'],
+      ['Ana', '88999990002', 'conferir'],
+    ])
+    // Na última linha, elas não fecham e não alcançam ninguém.
+    expect(read(`${ana}|casa\n${bia}|"lote`)).toEqual([
+      ['Ana', '88999990002'],
+      ['Bia', '88999990003'],
+    ])
+  })
+})
+
+test('a linha duvidosa diz o que conferir e, corrigida, volta pronta', () => {
+  const [row] = rowsOf('Maria,88999990001,"Rua A, 10\nCrateús, 88999990009, recado"')
+  expect(row!.problem).toMatch(/^Confira as aspas/)
+  expect(rowsOf(toListText([row!]))).toEqual([{ line: 2, name: 'Maria', phone: '88999990001' }])
+})
+
+test('muitos endereços de várias linhas não travam a tela', () => {
+  const people = (address: string) =>
+    Array.from({ length: 5000 }, (_, i) => `Cliente ${i},8899999${1000 + i},"${address}"`)
+  const start = performance.now()
+  expect(rowsOf(people('Rua A, 10\n63700-000').join('\n'))).toHaveLength(5000)
+  expect(rowsOf(people('Rua A, 10\nCrateús, 88999990009, x').join('\n'))).toHaveLength(5000)
+  expect(rowsOf(people('Rua A\nCrateús, 88999990009, x').join('\n'))).toHaveLength(10_000)
+  expect(rowsOf(`Zé,88999990001,"casa\n${'Ana,88999990002,x\n'.repeat(5000)}"`)).not.toEqual([])
+  expect(performance.now() - start).toBeLessThan(2000)
 })
 
 test('uma coluna enorme não trava a tela', () => {
