@@ -35,7 +35,7 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
     protected WebApplicationFactory<Program> Factory { get; }
     protected TestBroker Broker { get; private set; } = null!;
 
-    protected ConversationTestBase(CrimoApiFactory factory)
+    protected ConversationTestBase(CrimoApiFactory factory, Action<IServiceCollection>? configure = null)
     {
         Assistant = new TestAssistant(factory.Services.GetRequiredService<IAssistant>());
         Factory = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -44,6 +44,7 @@ public abstract class ConversationTestBase : IClassFixture<CrimoApiFactory>, IAs
             services.AddSingleton<IAssistant>(Assistant);
             services.AddSingleton<IWhatsAppGateway>(Gateway);
             services.AddSingleton<IPushGateway>(Push);
+            configure?.Invoke(services);
         }));
     }
 
