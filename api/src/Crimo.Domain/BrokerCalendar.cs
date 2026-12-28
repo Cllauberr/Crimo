@@ -12,7 +12,9 @@ public static class BrokerCalendar
     private static readonly TimeZoneInfo Fortaleza = TimeZoneInfo.FindSystemTimeZoneById("America/Fortaleza");
 
     public static DateOnly DayOf(DateTimeOffset moment) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, Fortaleza).DateTime);
+        DateOnly.FromDateTime(LocalTimeOf(moment));
+
+    public static DateTime LocalTimeOf(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, Fortaleza).DateTime;
 
     public static DateTimeOffset TomorrowMorning(DateTimeOffset now) => MorningOf(DayOf(now).AddDays(1));
 
@@ -21,7 +23,7 @@ public static class BrokerCalendar
     /// <summary>O próprio instante, se já estiver no horário permitido, ou a próxima abertura.</summary>
     public static DateTimeOffset NextSendingTime(DateTimeOffset now)
     {
-        var time = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Fortaleza).DateTime);
+        var time = TimeOnly.FromDateTime(LocalTimeOf(now));
         var today = DayOf(now);
 
         return time < SendingStart ? ToUtc(today, SendingStart)

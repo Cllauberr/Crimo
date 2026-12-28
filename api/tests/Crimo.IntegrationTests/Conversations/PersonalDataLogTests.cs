@@ -58,6 +58,11 @@ public sealed class PersonalDataLogTests : ConversationTestBase
             response.Dispose();
         }
 
+        foreach (var file in new[] { "contacts", "history" })
+        {
+            Assert.Contains(_secret, await client.GetStringAsync($"/api/exports/{file}", CancellationToken));
+        }
+
         await SendBatchAsync(client);
         // Depois da data da retomada, para ela sair também.
         Clock.Advance(TimeSpan.FromDays(3));

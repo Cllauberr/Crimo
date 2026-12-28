@@ -2,6 +2,7 @@ using Crimo.Api;
 using Crimo.Api.Auth;
 using Crimo.Api.Contacts;
 using Crimo.Api.Conversations;
+using Crimo.Api.Exports;
 using Crimo.Api.Knowledge;
 using Crimo.Api.Reactivation;
 using Crimo.Api.Settings;
@@ -92,6 +93,7 @@ app.MapWebhookEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapSettingsEndpoints();
 app.MapReactivationEndpoints();
+app.MapExportEndpoints();
 app.MapClockEndpoints();
 
 await app.RunAsync();

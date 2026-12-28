@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Crimo.Api.Auth;
 using Crimo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -29,7 +30,7 @@ public sealed record TestBroker(Guid Id, string Email, string Password)
     }
 
     /// <summary>Um corretor novo, já dentro do sistema e com o código anti-CSRF.</summary>
-    public static async Task<HttpClient> OpenSessionAsync(CrimoApiFactory factory)
+    public static async Task<HttpClient> OpenSessionAsync(WebApplicationFactory<Program> factory)
     {
         var broker = await CreateAsync(factory.Services);
         return await broker.OpenSessionAsync(factory.CreateClient());
