@@ -81,19 +81,13 @@ var app = builder.Build();
 
 if (args is [CreateBrokerCommand.Name])
 {
-    return await CreateBrokerCommand.RunAsync(app.Services, Console.In, Console.Out);
+    return await CreateBrokerCommand.RunAsync(
+        app.Services, Console.In, Console.Out, Console.IsInputRedirected ? null : ReadPassword);
 }
 
 if (args is [ChangePasswordCommand.Name])
 {
     return await ChangePasswordCommand.RunAsync(app.Services, Console.In, ReadPassword, Console.Out);
-
-    static string ReadPassword()
-    {
-        var password = HiddenInput.ReadLine(() => Console.ReadKey(intercept: true));
-        Console.WriteLine();
-        return password;
-    }
 }
 
 if (args is [SimulateContactCommand.Name])
@@ -125,3 +119,10 @@ app.MapClockEndpoints();
 
 await app.RunAsync();
 return 0;
+
+static string ReadPassword()
+{
+    var password = HiddenInput.ReadLine(() => Console.ReadKey(intercept: true));
+    Console.WriteLine();
+    return password;
+}
