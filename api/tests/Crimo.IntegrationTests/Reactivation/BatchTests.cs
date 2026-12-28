@@ -4,6 +4,7 @@ using System.Text.Json;
 using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Application.Reactivation;
+using Crimo.Application.Reports;
 using Crimo.Domain;
 using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
@@ -295,6 +296,34 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         await DeliverAsync(giveUp: true);
 
         Assert.Equal(("NotSent", "A mensagem não saiu."), Assert.Single(Items(await LatestAsync(client))));
+    }
+
+    [Fact]
+    public async Task Answer_and_visit_after_the_batch_enter_the_pilot_report()
+    {
+        await GoToMorningAsync();
+        var contacts = await AddAsync(2);
+        using var client = await LogInAsync();
+        await StartAsync(client, contacts);
+        await RunByTheClockAsync(minutes: 3);
+
+        using var received = await WhatsAppEvents.SendAsync(client, WhatsAppEvents.Change(
+            Broker.PhoneNumberId,
+            [WhatsAppEvents.Text(WhatsAppEvents.NewId(), "Oi, ainda procuro", Clock.GetUtcNow(), from: contacts[0].Phone![1..])]));
+        Clock.Advance(TimeSpan.FromHours(1));
+
+        foreach (var contact in contacts)
+        {
+            using var moved = await client.PutAsJsonAsync(
+                $"/api/contacts/{contact.Id}/stage", new { stage = "Visit" }, CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, received.StatusCode);
+        // Os dois receberam e foram para Visita, mas só um respondeu. O dia de uso é o do lote e das mudanças de etapa.
+        Assert.Equal(
+            new PilotReport(1, 1, 0, 1, MedianFirstResponseSeconds: null),
+            await client.GetFromJsonAsync<PilotReport>("/api/reports/pilot", CancellationToken));
     }
 
     private Task<HttpClient> LogInAsync() => Broker.OpenSessionAsync(Factory.CreateClient());
