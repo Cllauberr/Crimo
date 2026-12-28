@@ -88,6 +88,24 @@ test('as conversas transferidas ficam no topo', async () => {
   ])
 })
 
+test('o link dos indicadores fica acima do que ainda vai chegar', async () => {
+  let respond!: (response: Response) => void
+  openApp('/hoje', {
+    ...session,
+    'GET /api/day': () => new Promise<Response>((resolve) => (respond = resolve)),
+  })
+  const link = await screen.findByRole('link', { name: 'Ver indicadores' })
+  const isAbove = (other: HTMLElement) =>
+    Boolean(link.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(isAbove(screen.getByText('Carregando…'))).toBe(true)
+
+  respond(Response.json(busyDay))
+
+  expect(isAbove(await screen.findByRole('link', { name: /Maria/ }))).toBe(true)
+  expect(isAbove(await screen.findByRole('region', { name: 'Assistente de IA' }))).toBe(true)
+  expect(screen.getByRole('link', { name: 'Ver indicadores' })).toBe(link)
+})
+
 test('sem nada para fazer, a tela diz isso', async () => {
   openApp('/hoje', { ...session, 'GET /api/day': () => Response.json(emptyDay) })
 

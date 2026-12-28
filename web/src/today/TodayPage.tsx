@@ -18,7 +18,8 @@ export function TodayPage() {
       <header className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Hoje</h1>
-          {day.data && <p className="text-stone-600">{formatDay(day.data.date)}</p>}
+          {/* A linha da data já fica reservada, para nada descer quando ela chega. */}
+          <p className="min-h-6 text-stone-600">{day.data && formatDay(day.data.date)}</p>
         </div>
         <button
           type="button"
@@ -29,6 +30,13 @@ export function TodayPage() {
           Sair
         </button>
       </header>
+      {/* Antes de tudo o que chega depois: um toque não pode cair em outro lugar. */}
+      <Link
+        to="/hoje/indicadores"
+        className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"
+      >
+        Ver indicadores
+      </Link>
       {logout.error && <ErrorMessage error={logout.error} />}
 
       <AiSection />
@@ -36,13 +44,6 @@ export function TodayPage() {
       {day.isPending && <p role="status">Carregando…</p>}
       {day.error && <ErrorMessage error={day.error} onRetry={() => day.refetch()} />}
       {day.data && <DayLists day={day.data} />}
-
-      <Link
-        to="/hoje/indicadores"
-        className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"
-      >
-        Ver indicadores
-      </Link>
     </main>
   )
 }

@@ -27,6 +27,40 @@ test('fluxo 1: entrar, ver a lista do dia e abrir a ficha', async ({ page, broke
   await expectNoSideScroll(page)
 })
 
+test('o link dos indicadores não muda de lugar quando a lista chega', async ({
+  page,
+  broker,
+  session,
+}) => {
+  const contact = await session.createContact({ name: 'Bia Exemplo', phone: '88999990004' })
+  const { date } = await session.getDay()
+  await session.call('POST', `/api/contacts/${contact.id}/next-actions`, {
+    type: 'BrokerTask',
+    dueAt: `${date}T23:59:00-03:00`,
+    note: 'Mandar o endereço',
+  })
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  for (const path of ['**/api/day', '**/api/settings/ai']) {
+    await page.route(path, async (route) => {
+      await released
+      await route.continue()
+    })
+  }
+  await logIn(page, broker)
+  await expect(page.getByText('Carregando…')).toBeVisible()
+  const link = page.getByRole('link', { name: 'Ver indicadores' })
+  const before = await link.boundingBox()
+  expect(before).not.toBeNull()
+
+  release()
+
+  await expect(page.getByText('IA ligada.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Bia Exemplo/ })).toBeVisible()
+  expect(await link.boundingBox()).toEqual(before)
+  await expectNoSideScroll(page)
+})
+
 test('a tarefa concluída na ficha sai da lista do dia', async ({ page, broker, session }) => {
   const contact = await session.createContact({ name: 'João Exemplo', phone: '88999990002' })
   const { date } = await session.getDay()
