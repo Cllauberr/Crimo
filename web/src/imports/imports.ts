@@ -35,11 +35,17 @@ export function mayHaveEntered(error: Error) {
   return !(error instanceof ApiError && error.status >= 400 && error.status < 500)
 }
 
-/** Liga cada frase da API, que conta só o que foi enviado, à linha da lista original. */
-export function findFailures(rows: ListRow[], { invalid }: ImportResult): ListRow[] {
-  return invalid.flatMap((phrase) => {
+/** Liga cada frase da API à linha da lista original. A que não dá para ligar fica como veio. */
+export function findFailures(rows: ListRow[], { invalid }: ImportResult) {
+  const failures: ListRow[] = []
+  const otherFailures: string[] = []
+
+  for (const phrase of invalid) {
     const [, position, problem] = /^Linha (\d+): (.*)$/s.exec(phrase) ?? []
     const row = rows[Number(position) - 1]
-    return row ? [{ ...row, problem }] : []
-  })
+    if (row) failures.push({ ...row, problem })
+    else otherFailures.push(phrase)
+  }
+
+  return { failures, otherFailures }
 }

@@ -260,6 +260,25 @@ test('arquivo que não é texto ou grande demais avisa e mantém o que foi colad
   expect(button('Conferir lista')).toBeEnabled()
 })
 
+test.each([
+  [['Telefone recusado pela operadora.'], ['Telefone recusado pela operadora.'], 0],
+  [['Linha 9: Fora da lista.'], ['Linha 9: Fora da lista.'], 0],
+  [['Linha 1: Ruim.', 'Outro formato.'], ['Outro formato.'], 1],
+])('falha que não se liga a uma linha aparece como veio: %j', async (invalid, others, linked) => {
+  await openImport(() => answer(2 - invalid.length, 0, invalid))
+  await check('Maria;88999990001\nJoão;88999990002')
+  await userEvent.click(button('Importar 2 clientes'))
+
+  const count = invalid.length === 1 ? '1 linha não entrou.' : '2 linhas não entraram.'
+  expect(await screen.findByText(count)).toBeVisible()
+  const shown = section('Outros avisos do sistema').getAllByRole('listitem')
+  expect(shown.map((item) => item.textContent)).toEqual(others)
+  expect(screen.queryAllByRole('button', { name: 'Corrigir o que não entrou' })).toHaveLength(
+    linked,
+  )
+  await expectAccessible()
+})
+
 test('a conferência diz quais colunas não serão importadas', async () => {
   await openImport(() => answer(1))
 

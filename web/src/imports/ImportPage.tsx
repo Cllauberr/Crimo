@@ -12,6 +12,8 @@ type Outcome = {
   created: number
   alreadyExisting: number
   failures: ListRow[]
+  /** Frases da API que não dá para ligar a uma linha. */
+  otherFailures: string[]
   /** Uma tentativa anterior ficou sem resposta e pode ter gravado a lista. */
   isRepeat: boolean
 }
@@ -196,7 +198,7 @@ function CheckStep({ list, onBack, onDone }: CheckStepProps) {
     // Vai a lista inteira, até o que já está marcado: quem decide o que entra é a API.
     save.mutate(rows, {
       onSuccess: (result) =>
-        onDone({ ...result, failures: findFailures(rows, result), isRepeat: isRepeat.current }),
+        onDone({ ...result, ...findFailures(rows, result), isRepeat: isRepeat.current }),
       onError: (error) => {
         isBusy.current = false
         if (mayHaveEntered(error)) isRepeat.current = true
@@ -278,7 +280,8 @@ function CheckStep({ list, onBack, onDone }: CheckStepProps) {
 type DoneStepProps = { outcome: Outcome; onStartOver: (failures: ListRow[]) => void }
 
 function DoneStep({ outcome, onStartOver }: DoneStepProps) {
-  const { created, alreadyExisting, failures, isRepeat } = outcome
+  const { created, alreadyExisting, failures, otherFailures, isRepeat } = outcome
+  const failureCount = failures.length + otherFailures.length
 
   return (
     <div className="flex flex-col gap-5">
@@ -295,8 +298,8 @@ function DoneStep({ outcome, onStartOver }: DoneStepProps) {
             .{isRepeat && ' Podem ter entrado na tentativa que ficou sem resposta.'}
           </li>
         )}
-        {failures.length > 0 && (
-          <li>{formatCount(failures.length, 'linha não entrou', 'linhas não entraram')}.</li>
+        {failureCount > 0 && (
+          <li>{formatCount(failureCount, 'linha não entrou', 'linhas não entraram')}.</li>
         )}
       </ul>
 
@@ -315,6 +318,18 @@ function DoneStep({ outcome, onStartOver }: DoneStepProps) {
       </div>
 
       {failures.length > 0 && <RowList title="Linhas que não entraram" rows={failures} />}
+      {otherFailures.length > 0 && (
+        <section aria-labelledby="other-failures" className="flex flex-col gap-2">
+          <h3 id="other-failures" className="font-bold">
+            Outros avisos do sistema
+          </h3>
+          <ul className="list-disc pl-5 text-red-700 wrap-anywhere">
+            {otherFailures.map((phrase, index) => (
+              <li key={index}>{phrase}</li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }
