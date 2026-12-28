@@ -61,6 +61,39 @@ test('o link dos indicadores não muda de lugar quando a lista chega', async ({
   await expectNoSideScroll(page)
 })
 
+for (const isEnabled of [true, false]) {
+  const state = isEnabled ? 'ligada' : 'desligada'
+  test(`a lista não muda de lugar quando chega que a IA está ${state}`, async ({
+    page,
+    broker,
+    session,
+  }) => {
+    const contact = await session.createContact({ name: 'Bia Exemplo', phone: '88999990004' })
+    const { date } = await session.getDay()
+    await session.call('POST', `/api/contacts/${contact.id}/next-actions`, {
+      type: 'BrokerTask',
+      dueAt: `${date}T23:59:00-03:00`,
+      note: 'Mandar o endereço',
+    })
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/settings/ai', async (route) => {
+      await released
+      await route.fulfill({ json: { isEnabled } })
+    })
+    await logIn(page, broker)
+    const item = page.getByRole('link', { name: /Bia Exemplo/ })
+    await expect(item).toBeVisible()
+    const before = await item.boundingBox()
+
+    release()
+
+    await expect(page.getByText(`IA ${state}.`)).toBeVisible()
+    expect(await item.boundingBox()).toEqual(before)
+    await expectNoSideScroll(page)
+  })
+}
+
 test('a tarefa concluída na ficha sai da lista do dia', async ({ page, broker, session }) => {
   const contact = await session.createContact({ name: 'João Exemplo', phone: '88999990002' })
   const { date } = await session.getDay()
