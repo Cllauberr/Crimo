@@ -117,8 +117,8 @@ export function BatchForm({ candidates, template, start, more }: BatchFormProps)
         <button
           ref={review}
           type="button"
-          // Só abre com a resposta: o texto chegando depois tiraria os botões do lugar.
-          disabled={chosen.length === 0 || template.isPending}
+          // Só abre com a resposta: chegando depois, o texto trocaria durante a leitura e tiraria os botões do lugar.
+          disabled={chosen.length === 0 || template.isFetching}
           onClick={() => {
             start.reset()
             setIsConfirming(true)
@@ -127,7 +127,7 @@ export function BatchForm({ candidates, template, start, more }: BatchFormProps)
         >
           {chosen.length === 0
             ? 'Escolha os clientes'
-            : template.isPending
+            : template.isFetching
               ? 'Carregando a mensagem…'
               : `Retomar ${countContacts(chosen.length)}${isFull ? ' (limite)' : ''}`}
         </button>
