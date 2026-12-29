@@ -125,7 +125,9 @@ test('a linha com aspas duvidosas não vai para a API e volta para corrigir', as
     'Ana,88999990003,x\nMaria,88999990001,"Rua A\nCrateús, 88999990009, recado"\nJoão,88999990002,x\nBia,88999990004,x',
   )
 
-  expect(section('Linhas com problema').getAllByText(/^Confira as aspas/)).toHaveLength(2)
+  expect(
+    section('Linhas com problema').getAllByText(/^Pode ser um pedaço de endereço/),
+  ).toHaveLength(2)
   await userEvent.click(button('Importar 3 clientes'))
 
   // A posição que a API devolve é a do que foi enviado, sem as duvidosas.
@@ -134,11 +136,19 @@ test('a linha com aspas duvidosas não vai para a API e volta para corrigir', as
   const failures = section('Linhas que não entraram').getAllByRole('listitem')
   expect(failures.map((item) => item.textContent)).toEqual([
     expect.stringMatching(/^AnaLinha 1 .*Nome recusado\.$/),
-    expect.stringMatching(/^MariaLinha 2 .*Confira as aspas/),
-    expect.stringMatching(/^CrateúsLinha 3 .*Confira as aspas/),
+    expect.stringMatching(/^MariaLinha 2 .*apague a linha se ela não for um cliente\.$/),
+    expect.stringMatching(/^CrateúsLinha 3 .*apague a linha se ela não for um cliente\.$/),
     expect.stringMatching(/^BiaLinha 5 .*Outro erro\.$/),
   ])
   await expectAccessible()
+
+  await userEvent.click(button('Corrigir o que não entrou'))
+  expect(section('O que corrigir').getAllByText(/apague a linha/)).toHaveLength(2)
+  const lines = (field() as HTMLTextAreaElement).value.split('\n')
+  await check(lines.filter((line) => !line.startsWith('Crateús')).join('\n'))
+
+  expect(button('Importar 3 clientes')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Linhas com problema' })).not.toBeInTheDocument()
 })
 
 test('sem nenhuma linha pronta, não oferece importar, e voltar mantém o texto', async () => {
