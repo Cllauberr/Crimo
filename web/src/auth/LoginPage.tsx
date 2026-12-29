@@ -4,10 +4,11 @@ import { describeError } from '../api/client'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { primaryButton } from '../ui/styles'
-import { useLogin, useSession } from './session'
+import { useLogin, useSession, useSessionExpired } from './session'
 
 export function LoginPage() {
   const session = useSession()
+  const sessionExpired = useSessionExpired()
   const login = useLogin()
   const location = useLocation()
   const [showPassword, setShowPassword] = useState(false)
@@ -31,6 +32,13 @@ export function LoginPage() {
         <h1 className="text-3xl font-bold text-teal-700">crimo</h1>
         <p className="mt-1 text-stone-600">Entre para ver seus clientes.</p>
       </header>
+
+      {/* Depois da primeira tentativa, o que importa é a resposta dela. */}
+      {sessionExpired && login.isIdle && (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900">
+          Sua sessão terminou. Entre de novo para continuar.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         <Field

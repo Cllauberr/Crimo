@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, setCsrfToken } from '../api/client'
-import { endSession, sessionKey } from '../api/queryClient'
+import { endSession, sessionExpiredKey, sessionKey } from '../api/queryClient'
 import type { components } from '../api/schema'
 
 export type Session = components['schemas']['Session']
@@ -9,6 +9,11 @@ type Credentials = components['schemas']['LoginRequest']
 /** `null` quer dizer que ninguém entrou; erro quer dizer que não deu para saber. */
 export function useSession() {
   return useQuery({ queryKey: sessionKey, queryFn: fetchSession, staleTime: Infinity })
+}
+
+/** A sessão caiu com o sistema aberto, sem o corretor sair. */
+export function useSessionExpired() {
+  return useQuery<boolean>({ queryKey: sessionExpiredKey, queryFn: skipToken }).data === true
 }
 
 export function useLogin() {
@@ -21,6 +26,7 @@ export function useLogin() {
       // Uma conferência feita antes do login pode responder só agora, dizendo que ninguém entrou.
       await queryClient.cancelQueries({ queryKey: sessionKey })
       queryClient.setQueryData(sessionKey, session)
+      queryClient.setQueryData(sessionExpiredKey, false)
     },
   })
 }
