@@ -2,6 +2,8 @@ import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { ApiError, setCsrfToken } from './client'
 
 export const sessionKey = ['session']
+/** Verdadeiro quando a sessão caiu com o sistema aberto. Só na memória: não diz o motivo. */
+export const sessionExpiredKey = [...sessionKey, 'expired']
 
 export function createQueryClient() {
   const queryClient: QueryClient = new QueryClient({
@@ -16,14 +18,25 @@ export function createQueryClient() {
   })
 
   function endExpiredSession(error: Error) {
-    if (error instanceof ApiError && error.status === 401) endSession(queryClient)
+    if (!(error instanceof ApiError) || error.status !== 401) return
+    // Senha errada também é 401, e vários pedidos podem ser recusados juntos: só conta o primeiro
+    // que encontra a sessão aberta.
+    const wasOpen = Boolean(queryClient.getQueryData(sessionKey))
+    closeSession(queryClient)
+    if (wasOpen) queryClient.setQueryData(sessionExpiredKey, true)
   }
 
   return queryClient
 }
 
-/** Volta para a entrada. Quem apaga os dados é `RequireSession`, depois de fechar as telas. */
+/** O corretor saiu. Outro pedido pode ter sido recusado antes de a saída ser confirmada. */
 export function endSession(queryClient: QueryClient) {
+  closeSession(queryClient)
+  queryClient.setQueryData(sessionExpiredKey, false)
+}
+
+/** Volta para a entrada. Quem apaga os dados é `RequireSession`, depois de fechar as telas. */
+function closeSession(queryClient: QueryClient) {
   setCsrfToken(undefined)
   queryClient.setQueryData(sessionKey, null)
 }
