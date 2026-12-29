@@ -136,8 +136,8 @@ test('a linha com aspas duvidosas não vai para a API e volta para corrigir', as
   const failures = section('Linhas que não entraram').getAllByRole('listitem')
   expect(failures.map((item) => item.textContent)).toEqual([
     expect.stringMatching(/^AnaLinha 1 .*Nome recusado\.$/),
-    expect.stringMatching(/^MariaLinha 2 .*apague a linha se ela não for um cliente\.$/),
-    expect.stringMatching(/^CrateúsLinha 3 .*apague a linha se ela não for um cliente\.$/),
+    expect.stringMatching(/^MariaLinha 2 .*Se não for, apague a linha\.$/),
+    expect.stringMatching(/^CrateúsLinha 3 .*Se não for, apague a linha\.$/),
     expect.stringMatching(/^BiaLinha 5 .*Outro erro\.$/),
   ])
   await expectAccessible()
@@ -148,6 +148,20 @@ test('a linha com aspas duvidosas não vai para a API e volta para corrigir', as
   await check(lines.filter((line) => !line.startsWith('Crateús')).join('\n'))
 
   expect(button('Importar 3 clientes')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Linhas com problema' })).not.toBeInTheDocument()
+})
+
+test('dois clientes com aspas esquecidas ficam prontos ao tirar as aspas', async () => {
+  await openImport(() => answer(2))
+  await check('Maria,88999990001,"casa\nJoão,88999990002,apto"')
+
+  expect(section('Linhas com problema').getAllByText(/tire as aspas, se houver/)).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: /^Importar/ })).not.toBeInTheDocument()
+
+  await userEvent.click(button('Voltar e corrigir a lista'))
+  await check((field() as HTMLTextAreaElement).value.replaceAll('"', ''))
+
+  expect(button('Importar 2 clientes')).toBeVisible()
   expect(screen.queryByRole('region', { name: 'Linhas com problema' })).not.toBeInTheDocument()
 })
 

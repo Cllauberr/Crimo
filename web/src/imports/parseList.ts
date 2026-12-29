@@ -29,7 +29,7 @@ type FoundContact = {
 type SplitRow = { cells: string[]; isDoubtful?: boolean }
 
 const doubt =
-  'Pode ser um pedaço de endereço ou dois clientes misturados. Confira o nome e o telefone e apague a linha se ela não for um cliente.'
+  'Pode ser um pedaço de endereço ou dois clientes misturados. Se for um cliente, confira o nome e o telefone e tire as aspas, se houver. Se não for, apague a linha.'
 
 /** Acima disso, a coluna não é um nome com telefone, e procurar travaria a tela. */
 const maxGuessLength = 500

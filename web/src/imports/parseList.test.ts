@@ -261,7 +261,7 @@ describe.each([
 test('a linha duvidosa diz o que conferir e, corrigida, volta pronta', () => {
   const [row] = rowsOf('Maria,88999990001,"Rua A, 10\nCrateús, 88999990009, recado"')
   expect(row!.problem).toMatch(
-    /^Pode ser um pedaço de endereço .* apague a linha se ela não for um cliente\.$/,
+    /^Pode ser um pedaço de endereço .* tire as aspas, se houver\. Se não for, apague a linha\.$/,
   )
   expect(rowsOf(toListText([row!]))).toEqual([{ line: 2, name: 'Maria', phone: '88999990001' }])
 })
