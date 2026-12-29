@@ -112,7 +112,7 @@ public static class AuthSetup
         }
         catch (Exception exception) when (
             metadata?.GetMetadata<AcceptsSessionWithoutDatabase>() is not null
-            && ChangePasswordCommand.IsDatabaseError(exception))
+            && DatabaseErrors.IsDatabaseError(exception))
         {
             // Sem o banco não há como conferir, e a pessoa precisa conseguir sair mesmo assim.
         }

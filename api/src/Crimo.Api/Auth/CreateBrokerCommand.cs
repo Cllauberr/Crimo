@@ -1,4 +1,5 @@
 using Crimo.Infrastructure.Identity;
+using Crimo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 
 namespace Crimo.Api.Auth;
@@ -51,7 +52,7 @@ public static class CreateBrokerCommand
         {
             result = await users.CreateAsync(new Broker { Name = name, Email = email, UserName = email }, password);
         }
-        catch (Exception exception) when (ChangePasswordCommand.IsDatabaseError(exception))
+        catch (Exception exception) when (DatabaseErrors.IsDatabaseError(exception))
         {
             // Se a conexão cai durante a gravação, não há como saber se o banco chegou a gravar.
             await output.WriteLineAsync(
