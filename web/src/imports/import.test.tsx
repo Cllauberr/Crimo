@@ -125,7 +125,9 @@ test('a linha com aspas duvidosas não vai para a API e volta para corrigir', as
     'Ana,88999990003,x\nMaria,88999990001,"Rua A\nCrateús, 88999990009, recado"\nJoão,88999990002,x\nBia,88999990004,x',
   )
 
-  expect(section('Linhas com problema').getAllByText(/^Confira as aspas/)).toHaveLength(2)
+  expect(
+    section('Linhas com problema').getAllByText(/^Pode ser um pedaço de endereço/),
+  ).toHaveLength(2)
   await userEvent.click(button('Importar 3 clientes'))
 
   // A posição que a API devolve é a do que foi enviado, sem as duvidosas.
@@ -134,11 +136,33 @@ test('a linha com aspas duvidosas não vai para a API e volta para corrigir', as
   const failures = section('Linhas que não entraram').getAllByRole('listitem')
   expect(failures.map((item) => item.textContent)).toEqual([
     expect.stringMatching(/^AnaLinha 1 .*Nome recusado\.$/),
-    expect.stringMatching(/^MariaLinha 2 .*Confira as aspas/),
-    expect.stringMatching(/^CrateúsLinha 3 .*Confira as aspas/),
+    expect.stringMatching(/^MariaLinha 2 .*Se não for, apague a linha\.$/),
+    expect.stringMatching(/^CrateúsLinha 3 .*Se não for, apague a linha\.$/),
     expect.stringMatching(/^BiaLinha 5 .*Outro erro\.$/),
   ])
   await expectAccessible()
+
+  await userEvent.click(button('Corrigir o que não entrou'))
+  expect(section('O que corrigir').getAllByText(/apague a linha/)).toHaveLength(2)
+  const lines = (field() as HTMLTextAreaElement).value.split('\n')
+  await check(lines.filter((line) => !line.startsWith('Crateús')).join('\n'))
+
+  expect(button('Importar 3 clientes')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Linhas com problema' })).not.toBeInTheDocument()
+})
+
+test('dois clientes com aspas esquecidas ficam prontos ao tirar as aspas', async () => {
+  await openImport(() => answer(2))
+  await check('Maria,88999990001,"casa\nJoão,88999990002,apto"')
+
+  expect(section('Linhas com problema').getAllByText(/tire as aspas, se houver/)).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: /^Importar/ })).not.toBeInTheDocument()
+
+  await userEvent.click(button('Voltar e corrigir a lista'))
+  await check((field() as HTMLTextAreaElement).value.replaceAll('"', ''))
+
+  expect(button('Importar 2 clientes')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Linhas com problema' })).not.toBeInTheDocument()
 })
 
 test('sem nenhuma linha pronta, não oferece importar, e voltar mantém o texto', async () => {

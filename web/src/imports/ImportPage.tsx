@@ -227,7 +227,7 @@ function CheckStep({ list, onBack, onDone }: CheckStepProps) {
         <p>
           {formatCount(ready.length, 'cliente pronto', 'clientes prontos')} para importar.
           {withProblem.length > 0 &&
-            ` ${formatCount(withProblem.length, 'linha com problema não entra', 'linhas com problema não entram')}: volte para corrigir agora ou corrija depois.`}
+            ` ${formatCount(withProblem.length, 'linha com problema não entra', 'linhas com problema não entram')}: volte para corrigir ou apagar agora, ou deixe para depois.`}
         </p>
         {unusedColumns.length > 0 && (
           <p>Estas colunas da lista não serão importadas: {unusedColumns.join(', ')}.</p>
