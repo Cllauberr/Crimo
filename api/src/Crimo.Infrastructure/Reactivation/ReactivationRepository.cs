@@ -33,6 +33,12 @@ internal class ReactivationRepository(CrimoDbContext context) : IReactivationRep
         LoadAsync(
             OldContacts(brokerId, quietSince).Where(contact => contactIds.Contains(contact.Id)), cancellationToken);
 
+    public Task<string?> FindPhoneNumberIdAsync(Guid brokerId, CancellationToken cancellationToken) =>
+        context.Users
+            .Where(broker => broker.Id == brokerId)
+            .Select(broker => broker.WhatsAppPhoneNumberId)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<BatchProgress?> FindLatestBatchAsync(Guid brokerId, CancellationToken cancellationToken)
     {
         var batch = await context.ReactivationBatches.AsNoTracking()

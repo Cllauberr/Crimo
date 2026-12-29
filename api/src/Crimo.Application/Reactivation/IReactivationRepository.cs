@@ -27,6 +27,9 @@ public interface IReactivationRepository
     Task<IReadOnlyList<OldContact>> FindAsync(
         Guid brokerId, DateTimeOffset quietSince, IReadOnlyCollection<Guid> contactIds, CancellationToken cancellationToken);
 
+    /// <summary>O número do corretor no WhatsApp. Vazio quando falta ligar.</summary>
+    Task<string?> FindPhoneNumberIdAsync(Guid brokerId, CancellationToken cancellationToken);
+
     Task<BatchProgress?> FindLatestBatchAsync(Guid brokerId, CancellationToken cancellationToken);
 
     /// <summary>O cliente do item, se ainda espera a vez.</summary>

@@ -4,7 +4,8 @@ using Crimo.Application.Jobs;
 namespace Crimo.Application.Reactivation;
 
 /// <summary>Enviar a mensagem de um cliente do lote.</summary>
-public record ReactivationJob(Guid ItemId)
+/// <param name="ApprovedBody">O texto que o corretor leu ao aprovar. Vazio só em lote iniciado antes de ele ser guardado.</param>
+public record ReactivationJob(Guid ItemId, string? ApprovedBody)
 {
     public const string Type = "Reactivate";
 }
@@ -17,8 +18,8 @@ public class ReactivationHandler(ReactivationBatchService service) : IJobHandler
         service.SendAsync(Read(payload), cancellationToken);
 
     public Task GiveUpAsync(JsonElement payload, CancellationToken cancellationToken) =>
-        service.GiveUpAsync(Read(payload), cancellationToken);
+        service.GiveUpAsync(Read(payload).ItemId, cancellationToken);
 
-    private static Guid Read(JsonElement payload) =>
-        payload.Deserialize<ReactivationJob>(JsonSerializerOptions.Web)!.ItemId;
+    private static ReactivationJob Read(JsonElement payload) =>
+        payload.Deserialize<ReactivationJob>(JsonSerializerOptions.Web)!;
 }
