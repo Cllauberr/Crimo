@@ -20,7 +20,11 @@ test('os indicadores contam quem voltou depois da retomada e foi para Visita', a
     status: 'Granted',
     origin: 'Falou por telefone',
   })
-  await session.call('POST', '/api/reactivation/batches', { contactIds: [id] })
+  const { body } = await session.call<Schemas['ReactivationTemplate']>(
+    'GET',
+    '/api/reactivation/template',
+  )
+  await session.call('POST', '/api/reactivation/batches', { contactIds: [id], templateBody: body })
   await expect
     .poll(
       async () =>

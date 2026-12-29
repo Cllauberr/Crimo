@@ -12,6 +12,7 @@ test('sem entrar, nenhuma rota do corretor responde', async ({ request }) => {
     '/api/faqs',
     '/api/settings/ai',
     '/api/reactivation/candidates',
+    '/api/reactivation/template',
     '/api/exports/contacts',
     '/api/exports/history',
     '/api/reports/pilot',
