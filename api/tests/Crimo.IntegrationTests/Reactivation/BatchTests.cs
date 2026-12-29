@@ -23,6 +23,8 @@ namespace Crimo.IntegrationTests.Reactivation;
 public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(factory)
 {
     private const string Route = "/api/reactivation/batches";
+    private const string TemplateRoute = "/api/reactivation/template";
+    private const string ChangedText = "O texto da mensagem mudou depois que você aprovou o envio.";
 
     private readonly HashSet<Guid> _done = [];
     private int _phones = 100;
@@ -92,6 +94,145 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
         using var response = await PostAsync(client, [contact.Id]);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_text_the_broker_reads_is_the_one_the_contact_receives()
+    {
+        await GoToMorningAsync();
+        ChangeTemplate("Olá!\r\n\r\n<b>Ainda</b> procura \"imóvel\"? 🏠");
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+
+        var body = (await client.GetFromJsonAsync<JsonElement>(TemplateRoute, CancellationToken)).GetProperty("body").GetString();
+        using var response = await PostAsync(client, [contact.Id], body);
+        await RunBatchAsync();
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Single(Gateway.Sent);
+        Assert.Equal("Olá!\r\n\r\n<b>Ainda</b> procura \"imóvel\"? 🏠", body);
+        await using var context = TestDatabase.CreateContext();
+        var message = await context.Messages.SingleAsync(
+            message => context.Conversations.Any(item => item.Id == message.ConversationId && item.ContactId == contact.Id),
+            CancellationToken);
+        Assert.Equal(body, message.Body);
+    }
+
+    [Theory]
+    [InlineData("sem modelo", "Falta um modelo aprovado pelo WhatsApp.")]
+    [InlineData("sem número", "Falta ligar o número do WhatsApp.")]
+    public async Task Without_what_is_needed_to_send_there_is_no_text_and_no_batch(string problem, string reason)
+    {
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+
+        if (problem == "sem modelo")
+        {
+            Gateway.Templates.RemoveAll(template => template.Name == MessageTemplate.Reactivation);
+        }
+        else
+        {
+            await using var context = TestDatabase.CreateContext();
+            await context.Users.Where(broker => broker.Id == Broker.Id).ExecuteUpdateAsync(
+                set => set.SetProperty(broker => broker.WhatsAppPhoneNumberId, (string?)null), CancellationToken);
+        }
+
+        using var template = await client.GetAsync(TemplateRoute, CancellationToken);
+        using var batch = await PostAsync(client, [contact.Id]);
+
+        foreach (var response in new[] { template, batch })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var problemBody = await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
+            Assert.Equal(reason, problemBody.GetProperty("detail").GetString());
+        }
+
+        Assert.Empty(await JobsAsync(ReactivationJob.Type));
+    }
+
+    [Fact]
+    public async Task When_WhatsApp_does_not_answer_the_list_still_opens_and_nothing_is_sent()
+    {
+        Gateway.FailsToList = true;
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+
+        using var template = await client.GetAsync(TemplateRoute, CancellationToken);
+        using var batch = await PostAsync(client, [contact.Id]);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, template.StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, batch.StatusCode);
+        Assert.Single(await CandidatesAsync(client));
+        Assert.Empty(await JobsAsync(ReactivationJob.Type));
+    }
+
+    [Fact]
+    public async Task Text_is_only_shown_with_a_session()
+    {
+        using var client = Factory.CreateClient();
+
+        using var response = await client.GetAsync(TemplateRoute, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.BadRequest)]
+    [InlineData("", HttpStatusCode.BadRequest)]
+    [InlineData("Texto antigo", HttpStatusCode.Conflict)]
+    public async Task Batch_does_not_start_without_the_current_text(string? templateBody, HttpStatusCode expected)
+    {
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+
+        using var response = await PostAsync(client, [contact.Id], templateBody);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Empty(await JobsAsync(ReactivationJob.Type));
+    }
+
+    [Fact]
+    public async Task Text_approved_at_night_still_counts_in_the_morning()
+    {
+        await GoToMorningAsync();
+        Clock.Advance(TimeSpan.FromHours(14));
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+        await StartAsync(client, [contact]);
+        var early = Assert.Single(await JobsAsync(ReactivationJob.Type));
+        // Antes da hora, o trabalho volta para a fila e precisa levar o texto junto.
+        await RunAsync(early);
+        var postponed = Assert.Single(await JobsAsync(ReactivationJob.Type), job => job.Id != early.Id);
+        Clock.Advance(BrokerCalendar.NextSendingTime(Clock.GetUtcNow()) - Clock.GetUtcNow());
+        ChangeTemplate("Outro texto");
+
+        await RunAsync(postponed);
+        await DeliverAsync();
+
+        Assert.Empty(Gateway.Sent);
+        Assert.Equal(("NotSent", ChangedText), Assert.Single(Items(await LatestAsync(client))));
+    }
+
+    [Fact]
+    public async Task Batch_started_before_the_text_was_kept_is_still_sent()
+    {
+        await GoToMorningAsync();
+        var contact = await AddOneAsync();
+        using var client = await LogInAsync();
+        await StartAsync(client, [contact]);
+        var job = Assert.Single(await JobsAsync(ReactivationJob.Type));
+        var itemId = JsonSerializer.Deserialize<JsonElement>(job.Payload).GetProperty("itemId").GetGuid();
+
+        await RunAsync(new Job
+        {
+            Type = job.Type,
+            Payload = JsonSerializer.Serialize(new { itemId }),
+            RunAt = job.RunAt,
+            CreatedAt = job.CreatedAt,
+        });
+        await DeliverAsync();
+
+        Assert.Single(Gateway.Sent);
     }
 
     [Fact]
@@ -209,6 +350,7 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
     [InlineData("voltou a conversar", "Já voltou a conversar.")]
     [InlineData("IA desligada", "A IA está desligada.")]
     [InlineData("sem modelo", "Falta um modelo aprovado pelo WhatsApp.")]
+    [InlineData("texto mudou", ChangedText)]
     [InlineData("limite de gasto", "O limite de gasto do dia foi atingido.")]
     [InlineData("falhou", "O sistema falhou.")]
     public async Task Situation_is_checked_again_when_the_turn_comes(string problem, string reason)
@@ -429,13 +571,23 @@ public sealed class BatchTests(CrimoApiFactory factory) : ConversationTestBase(f
             case "sem modelo":
                 Gateway.Templates.Clear();
                 break;
+            case "texto mudou":
+                ChangeTemplate("Outro texto");
+                break;
         }
 
         await context.SaveChangesAsync(CancellationToken);
     }
 
-    private static Task<HttpResponseMessage> PostAsync(HttpClient client, Guid[] contactIds) =>
-        client.PostAsJsonAsync(Route, new { contactIds }, CancellationToken);
+    private void ChangeTemplate(string body)
+    {
+        Gateway.Templates.RemoveAll(template => template.Name == MessageTemplate.Reactivation);
+        Gateway.Templates.Add(new MessageTemplate(MessageTemplate.Reactivation, body));
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(
+        HttpClient client, Guid[] contactIds, string? templateBody = "Ainda procura imóvel?") =>
+        client.PostAsJsonAsync(Route, new { contactIds, templateBody }, CancellationToken);
 
     private static async Task StartAsync(HttpClient client, List<Contact> contacts)
     {

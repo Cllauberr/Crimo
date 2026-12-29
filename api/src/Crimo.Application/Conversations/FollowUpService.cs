@@ -36,7 +36,7 @@ public class FollowUpService(
         {
             jobs.Add(FollowUpJob.Type, new FollowUpJob(actionId), waitUntil);
         }
-        else if (await templates.FindApprovedAsync(target, MessageTemplate.FollowUp, cancellationToken) is { } template)
+        else if (await templates.FindApprovedAsync(target.PhoneNumberId!, MessageTemplate.FollowUp, cancellationToken) is { } template)
         {
             templates.Queue(target, template);
             action.Update(dueAt: null, note: null, NextActionStatus.Done);

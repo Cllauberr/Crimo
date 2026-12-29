@@ -16,6 +16,8 @@ public class TemplateService(
     IJobQueue jobs,
     TimeProvider clock)
 {
+    public const string MissingNumber = "Falta ligar o número do WhatsApp.";
+
     /// <summary>Quantos modelos seguidos sem resposta. Hipótese, até a Q-23.</summary>
     private const int MaxUnanswered = 2;
 
@@ -38,8 +40,8 @@ public class TemplateService(
 
     /// <summary>Vazio quando o modelo não está aprovado.</summary>
     public async Task<MessageTemplate?> FindApprovedAsync(
-        ConversationTarget target, string name, CancellationToken cancellationToken) =>
-        (await whatsApp.ListApprovedTemplatesAsync(target.PhoneNumberId!, cancellationToken))
+        string phoneNumberId, string name, CancellationToken cancellationToken) =>
+        (await whatsApp.ListApprovedTemplatesAsync(phoneNumberId, cancellationToken))
             .FirstOrDefault(template => template.Name == name);
 
     /// <summary>Não grava: entra junto com o que quem chama estiver gravando, com o cliente já travado. Devolve o id da mensagem.</summary>
@@ -148,7 +150,7 @@ public class TemplateService(
 
         if (target.PhoneNumberId is null)
         {
-            return "Falta ligar o número do WhatsApp.";
+            return MissingNumber;
         }
 
         if (target.Contact.Stage == Stage.Won)

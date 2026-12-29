@@ -5,6 +5,7 @@ using System.Text.Json;
 using Crimo.Api.Auth;
 using Crimo.Api.Conversations;
 using Crimo.Application.Assistant;
+using Crimo.Application.Conversations;
 using Crimo.Application.Jobs;
 using Crimo.Domain;
 using Crimo.Domain.Contacts;
@@ -264,8 +265,9 @@ public sealed class PersonalDataLogTests : ConversationTestBase
         context.Add(contact);
         await context.SaveChangesAsync(CancellationToken);
 
+        var templateBody = Gateway.Templates.Single(template => template.Name == MessageTemplate.Reactivation).Body;
         using var response = await client.PostAsJsonAsync(
-            "/api/reactivation/batches", new { contactIds = new[] { contact.Id } }, CancellationToken);
+            "/api/reactivation/batches", new { contactIds = new[] { contact.Id }, templateBody }, CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
     }
 

@@ -4,7 +4,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
 import { BatchForm } from './BatchForm'
 import { BatchProgress } from './BatchProgress'
-import { useCandidates, useStartBatch, type Candidate } from './reactivation'
+import { useCandidates, useStartBatch, useTemplate, type Candidate } from './reactivation'
 
 /** Clientes antigos que podem ser retomados (RF-012). */
 export function OldContactsPage() {
@@ -12,6 +12,8 @@ export function OldContactsPage() {
   const waiting = useCandidates('Unknown')
   // Fica na página, e não no formulário, que some quando todos os clientes entram no lote.
   const start = useStartBatch()
+  // Pedida junto com a lista, para já estar pronta quando ele terminar de escolher.
+  const template = useTemplate()
   const readyItems = itemsOf(ready)
   const waitingItems = itemsOf(waiting)
   const isEmpty =
@@ -46,7 +48,12 @@ export function OldContactsPage() {
           <h2 id="ready-title" className="text-lg font-bold">
             Aceitaram receber mensagens
           </h2>
-          <BatchForm candidates={readyItems} start={start} more={<MoreButton list={ready} />} />
+          <BatchForm
+            candidates={readyItems}
+            template={template}
+            start={start}
+            more={<MoreButton list={ready} />}
+          />
         </section>
       )}
 

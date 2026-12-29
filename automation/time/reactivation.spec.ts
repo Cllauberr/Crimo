@@ -2,7 +2,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { advanceTo, advanceToTomorrowMorning } from '../support/clock'
 import { connectNumber, type Customer } from '../support/customer'
 import { expectNoSideScroll, logIn } from '../support/screen'
-import type { Session } from '../support/session'
+import type { Schemas, Session } from '../support/session'
 import { expect, test } from '../support/test'
 
 /** A tela procura novidades a cada 10 segundos. */
@@ -116,8 +116,15 @@ test('o corretor retoma pela tela um cliente antigo que aceitou, e só ele', asy
   await expect(page.getByRole('checkbox')).toHaveCount(1)
   await page.getByRole('checkbox', { name: 'Ana Exemplo' }).check()
   await page.getByRole('button', { name: 'Retomar 1 cliente' }).click()
+  const read = await page.getByRole('blockquote').textContent()
+  expect(read).toContain('procurando')
   await page.getByRole('button', { name: 'Enviar', exact: true }).click()
 
   await expect(page.getByText('Mensagens enviadas: 1 de 1.')).toBeVisible(waiting)
+  const received = await session.call<Schemas['MessagePage']>(
+    'GET',
+    `/api/contacts/${ana.id}/messages`,
+  )
+  expect(received.items.map((message) => message.body)).toEqual([read])
   await expectNoSideScroll(page)
 })

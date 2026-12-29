@@ -29,6 +29,10 @@ public record BatchProgress(ReactivationBatch Batch, IReadOnlyList<BatchItemProg
         : BatchStatus.Finished;
 }
 
+/// <param name="Body">O texto que os clientes vão receber. Vazio quando não dá para enviar.</param>
+/// <param name="Obstacle">Por que não dá para enviar, em palavras para o corretor. Vazio quando dá.</param>
+public record BatchTemplate(string? Body, string? Obstacle);
+
 public abstract record StartBatchResult
 {
     public sealed record Started(ReactivationBatch Batch) : StartBatchResult;

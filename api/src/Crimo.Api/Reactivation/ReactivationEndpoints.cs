@@ -22,7 +22,12 @@ public record CandidatePageResponse(IReadOnlyList<CandidateResponse> Items, Guid
 public record BatchCreateRequest(
     [property: Required(ErrorMessage = "Escolha os clientes.")]
     [property: Length(1, ReactivationBatch.MaxSize, ErrorMessage = "Escolha de 1 a 20 clientes por vez.")]
-    IReadOnlyList<Guid>? ContactIds);
+    IReadOnlyList<Guid>? ContactIds,
+    [property: Required(ErrorMessage = "Leia a mensagem antes de enviar.")]
+    string? TemplateBody);
+
+/// <param name="Body">O texto como o cliente vai ler.</param>
+public record ReactivationTemplateResponse(string Body);
 
 public record BatchStartedResponse(Guid Id);
 
@@ -48,14 +53,29 @@ public static class ReactivationEndpoints
         var group = routes.MapGroup("/api/reactivation");
 
         group.MapGet("/candidates", ListAsync);
+        group.MapGet("/template", GetTemplateAsync);
         group.MapPost(BatchesRoute, StartAsync);
         group.MapGet($"{BatchesRoute}/latest", GetLatestAsync);
+    }
+
+    private static async Task<Results<Ok<ReactivationTemplateResponse>, ProblemHttpResult>> GetTemplateAsync(
+        ClaimsPrincipal user, ReactivationBatchService service, CancellationToken cancellationToken)
+    {
+        var template = await service.FindTemplateAsync(user.GetBrokerId(), cancellationToken);
+
+        return template.Body is { } body
+            ? TypedResults.Ok(new ReactivationTemplateResponse(body))
+            : TypedResults.Problem(
+                title: "Ainda não dá para enviar mensagens aos clientes antigos.",
+                detail: template.Obstacle,
+                statusCode: StatusCodes.Status409Conflict);
     }
 
     private static async Task<IResult> StartAsync(
         BatchCreateRequest request, ClaimsPrincipal user, ReactivationBatchService service, CancellationToken cancellationToken)
     {
-        var result = await service.StartAsync(user.GetBrokerId(), request.ContactIds!, cancellationToken);
+        var result = await service.StartAsync(
+            user.GetBrokerId(), request.ContactIds!, request.TemplateBody!, cancellationToken);
 
         return result switch
         {

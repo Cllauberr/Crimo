@@ -24,6 +24,7 @@ const usedPaths = [
   '/api/faqs/{faqId}',
   '/api/settings/ai',
   '/api/reactivation/candidates',
+  '/api/reactivation/template',
   '/api/reactivation/batches',
   '/api/reactivation/batches/latest',
   '/api/exports/contacts',

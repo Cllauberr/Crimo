@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { formatPhone } from '../contacts/formatPhone'
 import { Checkbox } from '../ui/Checkbox'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { primaryButton, secondaryButton } from '../ui/styles'
-import { maxBatchSize, type Candidate, type StartBatch } from './reactivation'
+import { maxBatchSize, type Candidate, type StartBatch, type Template } from './reactivation'
+
+/** Por quanto tempo "Enviar" ignora os toques quando surge depois de "Tentar de novo" (Hipótese), em milissegundos. */
+const settleTime = 800
 
 type BatchFormProps = {
   candidates: Candidate[]
+  template: Template
   start: StartBatch
   /** Botão que traz o resto da lista. */
   more: ReactNode
 }
 
 /** O corretor escolhe os clientes, confere e só então envia. */
-export function BatchForm({ candidates, start, more }: BatchFormProps) {
+export function BatchForm({ candidates, template, start, more }: BatchFormProps) {
   const [marked, setMarked] = useState<string[]>([])
   const [isConfirming, setIsConfirming] = useState(false)
   /** Quantas vezes a escolha inteira saiu da lista durante a confirmação. */
@@ -40,16 +45,19 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
     setMarked(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
   }
 
-  function send() {
+  function send(templateBody: string) {
     // Dois toques no mesmo instante: o segundo seria recusado e diria que ninguém recebeu.
     if (isSending.current) return
     isSending.current = true
-    start.mutate(chosen, {
-      onSettled: () => {
-        isSending.current = false
-        setIsConfirming(false)
+    start.mutate(
+      { contactIds: chosen, templateBody },
+      {
+        onSettled: () => {
+          isSending.current = false
+          setIsConfirming(false)
+        },
       },
-    })
+    )
   }
 
   function close() {
@@ -100,6 +108,7 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
       {isConfirming && chosen.length > 0 ? (
         <Confirmation
           count={chosen.length}
+          template={template}
           isSending={start.isPending}
           onSend={send}
           onClose={close}
@@ -108,7 +117,8 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
         <button
           ref={review}
           type="button"
-          disabled={chosen.length === 0}
+          // Só abre com a resposta: chegando depois, o texto trocaria durante a leitura e tiraria os botões do lugar.
+          disabled={chosen.length === 0 || template.isFetching}
           onClick={() => {
             start.reset()
             setIsConfirming(true)
@@ -117,7 +127,9 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
         >
           {chosen.length === 0
             ? 'Escolha os clientes'
-            : `Retomar ${countContacts(chosen.length)}${isFull ? ' (limite)' : ''}`}
+            : template.isFetching
+              ? 'Carregando a mensagem…'
+              : `Retomar ${countContacts(chosen.length)}${isFull ? ' (limite)' : ''}`}
         </button>
       )}
     </>
@@ -126,15 +138,38 @@ export function BatchForm({ candidates, start, more }: BatchFormProps) {
 
 type ConfirmationProps = {
   count: number
+  template: Template
   isSending: boolean
-  onSend: () => void
+  onSend: (templateBody: string) => void
   onClose: () => void
 }
 
-function Confirmation({ count, isSending, onSend, onClose }: ConfirmationProps) {
+function Confirmation({ count, template, isSending, onSend, onClose }: ConfirmationProps) {
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => heading.current?.focus(), [])
+
+  // Se a última consulta falhou, o texto guardado pode não ser mais o do envio.
+  const body = template.error ? undefined : template.data?.body
+
+  // "Enviar" pode surgir onde estava "Tentar de novo", e o segundo toque enviaria sem leitura.
+  const hasRetried = useRef(false)
+  const shownAt = useRef(-Infinity)
+  useLayoutEffect(() => {
+    if (hasRetried.current) shownAt.current = performance.now()
+  }, [body])
+
+  function handleSend() {
+    if (body === undefined || performance.now() - shownAt.current < settleTime) return
+    onSend(body)
+  }
+
+  function retry() {
+    // O botão some durante a consulta, e o foco não pode sumir com ele.
+    heading.current?.focus()
+    hasRetried.current = true
+    void template.refetch()
+  }
 
   return (
     <div
@@ -145,13 +180,26 @@ function Confirmation({ count, isSending, onSend, onClose }: ConfirmationProps) 
       <h3 id="confirmation-title" ref={heading} tabIndex={-1} className="font-medium">
         Enviar mensagem para {countContacts(count)}?
       </h3>
-      <p>
-        O assistente pergunta se ainda procuram imóvel. Sai uma mensagem por minuto, das 8h às 20h,
-        e quem responder conversa com a IA.
-      </p>
-      <button type="button" disabled={isSending} onClick={onSend} className={primaryButton}>
-        {isSending ? 'Enviando…' : 'Enviar'}
-      </button>
+      {body !== undefined && (
+        <>
+          <p>{count === 1 ? 'O cliente vai receber:' : 'Cada cliente vai receber:'}</p>
+          <blockquote className="rounded-lg bg-stone-100 p-3 wrap-anywhere whitespace-pre-wrap">
+            {body}
+          </blockquote>
+          <p>Sai uma mensagem por minuto, das 8h às 20h, e quem responder conversa com a IA.</p>
+          <button type="button" disabled={isSending} onClick={handleSend} className={primaryButton}>
+            {isSending ? 'Enviando…' : 'Enviar'}
+          </button>
+        </>
+      )}
+      {template.isPending && <p role="status">Carregando a mensagem…</p>}
+      {template.error && (
+        <ErrorMessage error={template.error} onRetry={retry}>
+          <p className="mt-1 text-sm">
+            Sem mostrar a mensagem que os clientes vão receber, o envio não é liberado.
+          </p>
+        </ErrorMessage>
+      )}
       <button type="button" disabled={isSending} onClick={onClose} className={secondaryButton}>
         Voltar
       </button>

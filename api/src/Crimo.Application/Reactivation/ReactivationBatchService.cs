@@ -21,9 +21,23 @@ public class ReactivationBatchService(
 {
     private const string MissingTemplate = "Falta um modelo aprovado pelo WhatsApp.";
 
+    /// <summary>A mensagem que o lote vai enviar, para o corretor ler antes de aprovar.</summary>
+    public async Task<BatchTemplate> FindTemplateAsync(Guid brokerId, CancellationToken cancellationToken)
+    {
+        if (await repository.FindPhoneNumberIdAsync(brokerId, cancellationToken) is not { } phoneNumberId)
+        {
+            return new BatchTemplate(Body: null, TemplateService.MissingNumber);
+        }
+
+        return await templates.FindApprovedAsync(phoneNumberId, MessageTemplate.Reactivation, cancellationToken) is { } template
+            ? new BatchTemplate(template.Body, Obstacle: null)
+            : new BatchTemplate(Body: null, MissingTemplate);
+    }
+
     /// <summary>Se um dos clientes não puder receber, o lote inteiro não começa, e o corretor escolhe de novo.</summary>
+    /// <param name="approvedBody">O texto que o corretor leu.</param>
     public async Task<StartBatchResult> StartAsync(
-        Guid brokerId, IReadOnlyCollection<Guid> contactIds, CancellationToken cancellationToken)
+        Guid brokerId, IReadOnlyCollection<Guid> contactIds, string approvedBody, CancellationToken cancellationToken)
     {
         // Dois toques no botão: o segundo espera e já não encontra os clientes na lista.
         await contacts.LockBrokerAsync(brokerId, cancellationToken);
@@ -56,9 +70,16 @@ public class ReactivationBatchService(
             return new StartBatchResult.Refused(SpendingService.LimitReached, []);
         }
 
-        if (await templates.FindApprovedAsync(found[0].Target, MessageTemplate.Reactivation, cancellationToken) is null)
+        var template = await FindTemplateAsync(brokerId, cancellationToken);
+
+        if (template.Obstacle is { } obstacle)
         {
-            return new StartBatchResult.Refused(MissingTemplate, []);
+            return new StartBatchResult.Refused(obstacle, []);
+        }
+
+        if (template.Body != approvedBody)
+        {
+            return new StartBatchResult.Refused("O texto da mensagem mudou. Leia de novo antes de enviar.", []);
         }
 
         var batch = new ReactivationBatch { BrokerId = brokerId, CreatedAt = now };
@@ -69,7 +90,10 @@ public class ReactivationBatchService(
         {
             var item = new ReactivationItem { BatchId = batch.Id, ContactId = contactId };
             repository.Add(item);
-            jobs.Add(ReactivationJob.Type, new ReactivationJob(item.Id), start + (position * ReactivationBatch.Interval));
+            jobs.Add(
+                ReactivationJob.Type,
+                new ReactivationJob(item.Id, approvedBody),
+                start + (position * ReactivationBatch.Interval));
         }
 
         conversations.Add(new AuditEntry
@@ -87,9 +111,9 @@ public class ReactivationBatchService(
     }
 
     /// <summary>Confere tudo de novo: muita coisa muda entre o começo do lote e a vez deste cliente.</summary>
-    public async Task SendAsync(Guid itemId, CancellationToken cancellationToken)
+    public async Task SendAsync(ReactivationJob job, CancellationToken cancellationToken)
     {
-        if (await LockAsync(itemId, cancellationToken) is not var (batch, item, target))
+        if (await LockAsync(job.ItemId, cancellationToken) is not var (batch, item, target))
         {
             return;
         }
@@ -116,15 +140,20 @@ public class ReactivationBatchService(
         }
         else if (await FindTurnAsync(batch, now, cancellationToken) is var turn && turn > now)
         {
-            jobs.Add(ReactivationJob.Type, new ReactivationJob(itemId), turn);
+            jobs.Add(ReactivationJob.Type, job, turn);
         }
-        else if (await templates.FindApprovedAsync(target, MessageTemplate.Reactivation, cancellationToken) is { } template)
+        else if (await templates.FindApprovedAsync(
+            target.PhoneNumberId!, MessageTemplate.Reactivation, cancellationToken) is not { } template)
         {
-            item.Start(templates.Queue(target, template));
+            item.Skip(MissingTemplate);
+        }
+        else if (job.ApprovedBody is not null && job.ApprovedBody != template.Body)
+        {
+            item.Skip("O texto da mensagem mudou depois que você aprovou o envio.");
         }
         else
         {
-            item.Skip(MissingTemplate);
+            item.Start(templates.Queue(target, template));
         }
 
         await SaveAsync(cancellationToken);
