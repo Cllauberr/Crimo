@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Crimo.Domain.Audit;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Persistence;
@@ -53,7 +52,7 @@ public static class ChangePasswordCommand
             isCommitting = true;
             await transaction.CommitAsync();
         }
-        catch (Exception exception) when (IsDatabaseError(exception))
+        catch (Exception exception) when (DatabaseErrors.IsDatabaseError(exception))
         {
             // Se a conexão cai durante a confirmação, não há como saber se o banco chegou a gravar.
             return await FailAsync(output, isCommitting
@@ -101,10 +100,6 @@ public static class ChangePasswordCommand
         return (await users.RemovePasswordAsync(broker)).Succeeded
             && (await users.AddPasswordAsync(broker, password)).Succeeded;
     }
-
-    /// <summary>O EF às vezes embrulha o erro do banco em outra exceção.</summary>
-    internal static bool IsDatabaseError(Exception? exception) =>
-        exception is not null && (exception is DbException || IsDatabaseError(exception.InnerException));
 
     private static async Task<int> FailAsync(TextWriter output, string message)
     {

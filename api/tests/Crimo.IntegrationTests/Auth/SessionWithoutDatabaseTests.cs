@@ -1,9 +1,13 @@
+using System.Data.Common;
 using System.Net;
 using Crimo.Api.Auth;
+using Crimo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -96,6 +100,23 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
     }
 
+    /// <summary>Só erro de banco deixa sair sem conferir: um defeito nosso não pode passar por saída bem-sucedida.</summary>
+    [Fact]
+    public async Task Logout_does_not_hide_an_error_that_is_not_from_the_database()
+    {
+        await using var broken = CreateFailing(new BrokenCheck());
+        using var client = await OpenSessionAsync(broken);
+
+        using var response = await client.PostAsync("/api/auth/logout", content: null, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Empty(SessionCookies(response));
+        var body = await response.Content.ReadAsStringAsync(CancellationToken);
+        Assert.Contains("Algo deu errado. Tente de novo.", body);
+        Assert.DoesNotContain(BrokenCheck.Detail, body);
+        Assert.DoesNotContain(nameof(InvalidOperationException), body);
+    }
+
     private WebApplicationFactory<Program> CreateOffline() => Create(isDatabaseDown: true, daysAfterLogin: 0);
 
     private WebApplicationFactory<Program> Create(bool isDatabaseDown, int daysAfterLogin) =>
@@ -109,6 +130,10 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
             builder.ConfigureTestServices(services =>
                 services.AddSingleton<TimeProvider>(new LaterClock(TimeSpan.FromDays(daysAfterLogin))));
         });
+
+    private WebApplicationFactory<Program> CreateFailing(DbCommandInterceptor database) =>
+        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.ConfigureDbContext<CrimoDbContext>(options => options.AddInterceptors(database))));
 
     /// <summary>Entra com o banco no ar e leva o cookie e o código anti-CSRF para a outra API.</summary>
     private async Task<HttpClient> OpenSessionAsync(WebApplicationFactory<Program> target)
@@ -131,5 +156,17 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
     private sealed class LaterClock(TimeSpan delay) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + delay;
+    }
+
+    private sealed class BrokenCheck : DbCommandInterceptor
+    {
+        public const string Detail = "detalhe ficticio do defeito";
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException(Detail);
     }
 }
