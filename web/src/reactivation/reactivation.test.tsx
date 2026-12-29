@@ -26,6 +26,11 @@ const joao = candidate(2, 'João Exemplo')
 const ana = candidate(3, 'Ana Exemplo', 'A conversa está com você.')
 const jose = candidate(4, 'José Exemplo', 'Falta registrar o aceite.')
 
+const templateBody = 'Olá! Você ainda procura imóvel?\n\n<b>Se não quiser</b> mensagens, avise.'
+const template = () => Response.json({ body: templateBody })
+const problem = (status: number, title: string, detail?: string) =>
+  Response.json({ title, detail, status }, { status })
+
 const page = (items: Candidate[]) => Response.json({ items, nextCursor: null })
 const noBatch = () => new Response(null, { status: 204 })
 const batchOf = (status: Batch['status'], items: Batch['items']): Batch => ({
@@ -39,6 +44,7 @@ const batchOf = (status: Batch['status'], items: Batch['items']): Batch => ({
 const lists = (granted: () => Candidate[], unknown: Candidate[] = []) => ({
   'GET /api/auth/me': loggedIn,
   'GET /api/reactivation/batches/latest': noBatch,
+  'GET /api/reactivation/template': template,
   'GET /api/reactivation/candidates': (request: Request) =>
     page(new URL(request.url).searchParams.get('consent') === 'Granted' ? granted() : unknown),
 })
@@ -89,6 +95,8 @@ test('só envia depois de confirmar, e para quem foi escolhido', async () => {
 
   expect(screen.getByRole('heading', { name: 'Enviar mensagem para 1 cliente?' })).toHaveFocus()
   expect(await sentTo(requests)).toEqual([])
+  // O texto aparece inteiro, com as linhas dele e sem virar parte da página.
+  expect(screen.getByRole('blockquote').textContent).toBe(templateBody)
   const send = screen.getByRole('button', { name: 'Enviar' })
   act(() => {
     fireEvent.click(send)
@@ -96,11 +104,90 @@ test('só envia depois de confirmar, e para quem foi escolhido', async () => {
   })
 
   expect(await screen.findByText(/Envio em andamento\. Mensagens enviadas: 0 de 1\./)).toBeVisible()
-  expect(await sentTo(requests)).toEqual([{ contactIds: [maria.contact.id] }])
+  expect(await sentTo(requests)).toEqual([{ contactIds: [maria.contact.id], templateBody }])
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Último envio' })).toHaveFocus())
   await waitFor(() =>
     expect(screen.queryByRole('checkbox', { name: 'Maria Exemplo' })).not.toBeInTheDocument(),
   )
+})
+
+test('enquanto a mensagem não chega, não dá para conferir nem enviar', async () => {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  openApp('/clientes/antigos', {
+    ...lists(() => [maria]),
+    'GET /api/reactivation/template': async () => {
+      await released
+      return template()
+    },
+  })
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Maria Exemplo' }))
+  expect(screen.getByRole('button', { name: 'Carregando a mensagem…' })).toBeDisabled()
+  release()
+
+  expect(await screen.findByRole('button', { name: 'Retomar 1 cliente' })).toBeEnabled()
+})
+
+test.each([
+  [
+    problem(409, 'Ainda não dá para enviar.', 'Falta um modelo aprovado pelo WhatsApp.'),
+    'Falta um modelo aprovado pelo WhatsApp.',
+  ],
+  [problem(500, 'Algo deu errado. Tente de novo.'), 'Algo deu errado. Tente de novo.'],
+])('sem a mensagem, a lista abre, a tela explica e não deixa enviar', async (failure, reason) => {
+  let isDown = true
+  const { requests } = openApp('/clientes/antigos', {
+    ...lists(() => [maria]),
+    'GET /api/reactivation/template': () => (isDown ? failure.clone() : template()),
+    'POST /api/reactivation/batches': () => Response.json({ id: 'lote' }, { status: 202 }),
+  })
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Maria Exemplo' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Retomar 1 cliente' }))
+
+  expect(screen.getByRole('alert')).toHaveTextContent(reason)
+  expect(screen.getByRole('alert')).toHaveTextContent('o envio não é liberado')
+  expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
+
+  isDown = false
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+  // O segundo toque em "Tentar de novo" pode cair em "Enviar".
+  const send = await screen.findByRole('button', { name: 'Enviar' })
+  expect(screen.getByRole('blockquote')).toHaveTextContent('Você ainda procura imóvel?')
+  expect(screen.getByRole('heading', { name: 'Enviar mensagem para 1 cliente?' })).toHaveFocus()
+  fireEvent.click(send)
+  expect(await sentTo(requests)).toEqual([])
+
+  await new Promise((resolve) => setTimeout(resolve, 850))
+  await userEvent.click(send)
+  await waitFor(async () => expect(await sentTo(requests)).toHaveLength(1))
+})
+
+test('se o texto mudou depois da leitura, avisa e mostra o novo', async () => {
+  let body = 'Texto lido'
+  const { requests } = openApp('/clientes/antigos', {
+    ...lists(() => [maria]),
+    'GET /api/reactivation/template': () => Response.json({ body }),
+    'POST /api/reactivation/batches': () =>
+      problem(409, 'O lote não começou.', 'O texto da mensagem mudou.'),
+  })
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Maria Exemplo' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Retomar 1 cliente' }))
+  body = 'Texto novo'
+  // Voltar para a aba não pode trocar o texto que ele está lendo.
+  act(() => void window.dispatchEvent(new Event('visibilitychange')))
+  await userEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('O texto da mensagem mudou.')
+  expect(await sentTo(requests)).toEqual([
+    { contactIds: [maria.contact.id], templateBody: 'Texto lido' },
+  ])
+  await waitFor(() =>
+    expect(requests.filter(({ url }) => url.endsWith('/template'))).toHaveLength(2),
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Retomar 1 cliente' }))
+  expect(await screen.findByText('Texto novo')).toBeVisible()
 })
 
 test('voltar da confirmação não envia e mantém a escolha', async () => {

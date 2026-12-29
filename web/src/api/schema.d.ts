@@ -346,6 +346,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reactivation/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mensagem que os clientes do lote vão receber (RF-012) */
+        get: operations["getReactivationTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reactivation/batches": {
         parameters: {
             query?: never;
@@ -678,8 +695,14 @@ export interface components {
             /** @description Por que não dá para enviar; vazio quando dá */
             obstacle: string | null;
         };
+        ReactivationTemplate: {
+            /** @description O texto como o cliente vai ler */
+            body: string;
+        };
         BatchCreate: {
             contactIds: string[];
+            /** @description O texto que o corretor leu ao aprovar. Se não for mais o do modelo, o lote é recusado (409) */
+            templateBody: string;
         };
         BatchStarted: {
             /** Format: uuid */
@@ -1480,6 +1503,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["E401"];
+        };
+    };
+    getReactivationTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactivationTemplate"];
+                };
+            };
+            401: components["responses"]["E401"];
+            /** @description Falta ligar o número do WhatsApp ou ter o modelo aprovado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     startReactivationBatch: {

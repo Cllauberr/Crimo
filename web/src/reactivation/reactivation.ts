@@ -27,6 +27,23 @@ export function useCandidates(consent: 'Granted' | 'Unknown') {
   })
 }
 
+export type Template = ReturnType<typeof useTemplate>
+
+/** A mensagem que os clientes vão receber, como o WhatsApp a aprovou. */
+export function useTemplate() {
+  return useQuery({
+    queryKey: [...reactivationKey, 'template'],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/api/reactivation/template', { signal })
+      if (!data) throw new ApiError(error, response.status)
+      return data
+    },
+    // O texto não pode trocar enquanto o corretor lê. Se ficar velho, a API recusa o lote e avisa.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+}
+
 /** Nulo quando nenhum lote foi iniciado. */
 export function useLatestBatch() {
   return useQuery({
@@ -49,9 +66,9 @@ export function useStartBatch() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (contactIds: string[]) => {
+    mutationFn: async (batch: components['schemas']['BatchCreate']) => {
       const { data, error, response } = await api.POST('/api/reactivation/batches', {
-        body: { contactIds },
+        body: batch,
       })
       if (!data) throw new ApiError(error, response.status)
       return data
