@@ -29,9 +29,9 @@ public static class SimulateContactCommand
             return await FailAsync(output, "O simulador só funciona em desenvolvimento.");
         }
 
-        if (services.GetRequiredService<IConfiguration>()["WhatsApp:AppSecret"] is not { Length: > 0 } secret)
+        if (services.GetRequiredService<IConfiguration>()[WebhookEndpoints.AppSecretSetting] is not { Length: > 0 } secret)
         {
-            return await FailAsync(output, "Configure WhatsApp:AppSecret com dotnet user-secrets. Veja o README.");
+            return await FailAsync(output, $"Configure {WebhookEndpoints.AppSecretSetting} com dotnet user-secrets. Veja o README.");
         }
 
         var email = await AskAsync("E-mail do corretor: ", input, output);
