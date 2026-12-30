@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Crimo.Infrastructure.Identity;
+using Crimo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -37,6 +38,7 @@ public static class AuthEndpoints
         HttpContext context,
         UserManager<Broker> users,
         SignInManager<Broker> signIn,
+        CrimoDbContext database,
         IPasswordHasher<Broker> passwordHasher,
         IAntiforgery antiforgery)
     {
@@ -49,7 +51,7 @@ public static class AuthEndpoints
         }
 
         var wasLockedOut = await users.IsLockedOutAsync(broker);
-        var result = await signIn.CheckPasswordSignInAsync(broker, request.Password!, lockoutOnFailure: true);
+        var result = await CheckPasswordAsync(signIn, database, broker, request.Password!);
 
         if (!result.Succeeded)
         {
@@ -65,6 +67,34 @@ public static class AuthEndpoints
         context.User = await signIn.CreateUserPrincipalAsync(broker);
 
         return TypedResults.Ok(CreateSession(broker, context, antiforgery));
+    }
+
+    /// <summary>
+    /// Na entrada certa com hash antigo, o Identity troca o hash e o carimbo de segurança, mas não avisa quando outra
+    /// gravação no corretor o impede de salvar. A sessão nasceria com um carimbo que o banco não tem e cairia em seguida;
+    /// por isso a senha é conferida de novo contra o que ficou gravado.
+    /// </summary>
+    private static async Task<SignInResult> CheckPasswordAsync(
+        SignInManager<Broker> signIn, CrimoDbContext database, Broker broker, string password)
+    {
+        while (true)
+        {
+            var previousHash = broker.PasswordHash;
+            var result = await signIn.CheckPasswordSignInAsync(broker, password, lockoutOnFailure: true);
+
+            if (broker.PasswordHash == previousHash)
+            {
+                return result;
+            }
+
+            var newStamp = broker.SecurityStamp;
+            await database.Entry(broker).ReloadAsync();
+
+            if (broker.SecurityStamp == newStamp)
+            {
+                return result;
+            }
+        }
     }
 
     private static async Task<NoContent> LogoutAsync(HttpContext context)

@@ -34,6 +34,9 @@ public static class AuthSetup
             .AddEntityFrameworkStores<CrimoDbContext>()
             .AddSignInManager();
 
+        // O padrão são 100 mil, abaixo do que a OWASP recomenda para PBKDF2-HMAC-SHA512.
+        services.Configure<PasswordHasherOptions>(options => options.IterationCount = 220_000);
+
         services
             .AddAuthentication(IdentityConstants.ApplicationScheme)
             .AddIdentityCookies(cookies => cookies.ApplicationCookie!.Configure(options =>
