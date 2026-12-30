@@ -7,6 +7,7 @@ using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
 using Crimo.Domain.Reactivation;
 using Crimo.IntegrationTests.Auth;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Crimo.IntegrationTests.Reports;
@@ -170,6 +171,38 @@ public class PilotReportTests(CrimoApiFactory factory) : IClassFixture<CrimoApiF
             Received(conversation, Noon.AddDays(13)));
 
         Assert.Equal(2, (await GetAsync(broker)).ActiveDays);
+    }
+
+    /// <summary>Quem tenta adivinhar a senha, ou só entra para olhar, não pode parecer uso do sistema.</summary>
+    [Fact]
+    public async Task Logins_refusals_blocks_and_logouts_do_not_change_any_indicator()
+    {
+        var broker = await CreateBrokerAsync();
+        await SaveAsync(FullStory(broker, waitSeconds: 30).Entities);
+        var before = await GetAsync(broker);
+        using var leaving = await broker.OpenSessionAsync(factory.CreateClient());
+        using var logout = await leaving.PostAsync("/api/auth/logout", content: null, CancellationToken);
+        using var reading = await broker.OpenSessionAsync(factory.CreateClient());
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var refused = await leaving.PostAsJsonAsync(
+                "/api/auth/login", new { broker.Email, Password = "outra senha 123" }, CancellationToken);
+        }
+
+        var after = await reading.GetFromJsonAsync<PilotReport>(Route, CancellationToken);
+
+        Assert.Equal(1, before.ActiveDays);
+        Assert.Equal(before, after);
+        await using var context = TestDatabase.CreateContext();
+        var recorded = await context.AuditEntries.Where(entry => entry.BrokerId == broker.Id)
+            .Select(entry => entry.Action).Distinct().ToListAsync(CancellationToken);
+        Assert.Superset(
+            new HashSet<AuditAction>
+            {
+                AuditAction.LoggedIn, AuditAction.LoginRefused, AuditAction.LoginBlocked, AuditAction.LoggedOut,
+            },
+            recorded.ToHashSet());
     }
 
     [Theory]
