@@ -1,8 +1,10 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
 import { loggedIn, openApp } from '../test-app'
+import type { Batch, Candidate } from '../reactivation/reactivation'
+import type { Day } from '../today/day'
 import type { Contact } from './contacts'
 
 const maria: Contact = {
@@ -88,6 +90,83 @@ test('nada do que foi lido ou salvo do cliente fica na memória', async () => {
 
   await waitFor(() => expect(memory()).not.toMatch(/Maria|99999|primo/))
   expect(memory()).not.toContain(maria.id)
+})
+
+test('Clientes, Hoje e a retomada já abertos não mostram mais o cliente, nem enquanto carregam', async () => {
+  const day: Day = {
+    date: '2027-03-11',
+    handoffs: [],
+    actions: [
+      {
+        contact: maria,
+        action: {
+          id: 'ligar',
+          contactId: maria.id,
+          type: 'BrokerTask',
+          dueAt: '2027-03-11T12:00:00Z',
+          note: null,
+          status: 'Pending',
+        },
+        isOverdue: false,
+      },
+    ],
+  }
+  const candidate: Candidate = {
+    contact: maria,
+    lastTopic: null,
+    canSend: false,
+    obstacle: 'Falta registrar o aceite.',
+  }
+  const batch: Batch = {
+    id: 'lote',
+    status: 'Finished',
+    createdAt: '2027-03-10T12:00:00Z',
+    items: [{ contact: maria, status: 'NotSent', reason: 'Sem aceite.' }],
+  }
+  let isErased = false
+  // Depois da exclusão nada responde: a tela só tem o que ficou na memória.
+  const untilErased = (body: unknown) => () =>
+    isErased ? new Promise<Response>(() => {}) : Response.json(body)
+  const candidates = untilErased({ items: [candidate], nextCursor: null })
+  await openContact(
+    () => {
+      isErased = true
+      return erased()
+    },
+    {
+      'GET /api/contacts': untilErased({ items: [maria], nextCursor: null }),
+      'GET /api/day': untilErased(day),
+      'GET /api/reactivation/batches/latest': untilErased(batch),
+      'GET /api/reactivation/template': () => Response.json({ body: 'Olá!' }),
+      'GET /api/reactivation/candidates': (request) =>
+        request.url.includes('consent=Unknown')
+          ? candidates()
+          : Response.json({ items: [], nextCursor: null }),
+    },
+  )
+  const open = (name: string) => userEvent.click(screen.getByRole('link', { name }))
+  await open('Hoje')
+  expect(await screen.findByRole('link', { name: /Maria Exemplo/ })).toBeVisible()
+  await open('Clientes')
+  expect(await screen.findByRole('link', { name: /Maria Exemplo.*99999-0001/ })).toBeVisible()
+  await open('Retomar clientes antigos')
+  expect(await screen.findByRole('link', { name: /Maria Exemplo.*Sem aceite/ })).toBeVisible()
+  const waiting = await screen.findByRole('region', { name: 'Falta o aceite' })
+  await userEvent.click(within(waiting).getByRole('link', { name: /Maria Exemplo.*99999-0001/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Excluir dados do cliente' }))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
+
+  const expectOnlyLoading = () => {
+    expect(document.body).not.toHaveTextContent(/Maria|99999/)
+    expect(screen.getByText('Carregando…')).toBeVisible()
+  }
+  await screen.findByText('Os dados do cliente foram excluídos.')
+  expectOnlyLoading()
+  await open('Retomar clientes antigos')
+  expectOnlyLoading()
+  await open('Hoje')
+  expectOnlyLoading()
 })
 
 test.each([
