@@ -1,4 +1,5 @@
 import { Link, useLocation, useParams } from 'react-router'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { ConsentSection } from './ConsentSection'
 import { useContactDetail } from './contacts'
@@ -44,7 +45,7 @@ export function ContactPage() {
         <div className="flex items-start justify-between gap-4">
           <h1 className="min-w-0 text-2xl font-bold wrap-anywhere">{contact.name ?? 'Sem nome'}</h1>
           <Link
-            to={`/clientes/${contact.id}/editar`}
+            to={paths.editContact(contact.id)}
             className="flex min-h-11 items-center px-2 font-medium text-teal-700 underline"
           >
             Editar

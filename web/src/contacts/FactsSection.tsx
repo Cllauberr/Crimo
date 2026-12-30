@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { describeError } from '../api/client'
+import { messageHash } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { primaryButton, secondaryButton } from '../ui/styles'
@@ -103,7 +104,7 @@ export function FactsSection({ contactId, facts }: FactsSectionProps) {
                     </button>
                     {fact.sourceMessageId && (
                       <Link
-                        to={`#mensagem-${fact.sourceMessageId}`}
+                        to={messageHash(fact.sourceMessageId)}
                         aria-label={`Ver mensagem: ${describe(fact)}`}
                         className={action}
                       >

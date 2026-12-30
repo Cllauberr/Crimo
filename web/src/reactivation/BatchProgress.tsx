@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
+import { paths } from '../paths'
 import { formatDateTime } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useLatestBatch, type Batch } from './reactivation'
@@ -50,7 +51,7 @@ export function BatchProgress({ startedId }: BatchProgressProps) {
             {notSent.map(({ contact, reason }) => (
               <li key={contact.id}>
                 <Link
-                  to={`/clientes/${contact.id}`}
+                  to={paths.contact(contact.id)}
                   className="flex min-h-11 flex-col justify-center py-1 wrap-anywhere"
                 >
                   <span className="font-medium text-teal-700 underline">

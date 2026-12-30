@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from 'react-router'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { ContactForm, type ContactFields } from './ContactForm'
 import { useContactForEdit, useUpdateContact, type Contact } from './contacts'
@@ -14,7 +15,7 @@ function EditContact({ contactId }: { contactId: string }) {
   const navigate = useNavigate()
   const contact = useContactForEdit(contactId)
   const save = useUpdateContact(contactId)
-  const contactPage = `/clientes/${contactId}`
+  const contactPage = paths.contact(contactId)
 
   return (
     <main className="flex flex-col gap-6 p-4">

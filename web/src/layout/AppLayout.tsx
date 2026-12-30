@@ -1,10 +1,11 @@
 import { NavLink, Outlet } from 'react-router'
+import { paths } from '../paths'
 
 const pages = [
-  { to: '/hoje', label: 'Hoje' },
-  { to: '/clientes', label: 'Clientes' },
-  { to: '/imoveis', label: 'Imóveis' },
-  { to: '/perguntas', label: 'Perguntas' },
+  { to: paths.today, label: 'Hoje' },
+  { to: paths.contacts, label: 'Clientes' },
+  { to: paths.properties, label: 'Imóveis' },
+  { to: paths.faqs, label: 'Perguntas' },
 ]
 
 export function AppLayout() {

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useLogout } from '../auth/session'
 import { formatPhone } from '../contacts/formatPhone'
 import { actionLabels } from '../contacts/nextActionTypes'
+import { conversationHash, paths } from '../paths'
 import { formatDateTime, formatDay, toInputs } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { AiSection } from './AiSection'
@@ -32,7 +33,7 @@ export function TodayPage() {
       </header>
       {/* Antes de tudo o que chega depois: um toque não pode cair em outro lugar. */}
       <Link
-        to="/hoje/indicadores"
+        to={paths.pilotReport}
         className="flex min-h-11 items-center self-start font-medium text-teal-700 underline"
       >
         Ver indicadores
@@ -64,7 +65,12 @@ function DayLists({ day: { handoffs, actions } }: { day: Day }) {
     <>
       <DaySection title="Conversas transferidas" count={handoffs.length}>
         {handoffs.map(({ contact, handoff }) => (
-          <DayItem key={handoff.id} contact={contact} title={handoff.summary} section="#conversa">
+          <DayItem
+            key={handoff.id}
+            contact={contact}
+            title={handoff.summary}
+            section={conversationHash}
+          >
             Desde {formatDateTime(handoff.openedAt)}
           </DayItem>
         ))}
@@ -119,7 +125,10 @@ type DayItemProps = {
 function DayItem({ contact, title, section = '', children }: DayItemProps) {
   return (
     <li>
-      <Link to={`/clientes/${contact.id}${section}`} className="flex min-h-16 flex-col px-4 py-3">
+      <Link
+        to={`${paths.contact(contact.id)}${section}`}
+        className="flex min-h-16 flex-col px-4 py-3"
+      >
         <span className="font-medium wrap-anywhere">
           {contact.name ?? (contact.phone ? formatPhone(contact.phone) : 'Sem nome')}
         </span>

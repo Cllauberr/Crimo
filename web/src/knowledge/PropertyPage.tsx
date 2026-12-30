@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { describeError } from '../api/client'
+import { paths } from '../paths'
 import { Checkbox } from '../ui/Checkbox'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
@@ -51,13 +52,13 @@ function PropertyForm({ property }: { property?: Property }) {
         isAvailable: form.has('isAvailable'),
         notes: textOf(form, 'notes'),
       },
-      { onSuccess: () => navigate('/imoveis', { replace: Boolean(property) }) },
+      { onSuccess: () => navigate(paths.properties, { replace: Boolean(property) }) },
     )
   }
 
   return (
     <KnowledgeForm
-      cancelTo="/imoveis"
+      cancelTo={paths.properties}
       error={save.error}
       isSaving={save.isPending}
       onSubmit={handleSubmit}

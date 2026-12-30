@@ -9,8 +9,8 @@ type KnowledgeListProps<Item> = {
   description: string
   createLabel: string
   emptyText: string
-  /** Endereço da lista; cada item abre em `path/id`. */
-  path: string
+  createPath: string
+  itemPath: (id: string) => string
   list: UseQueryResult<Item[]>
   children: (item: Item) => ReactNode
 }
@@ -20,7 +20,8 @@ export function KnowledgeList<Item extends { id: string }>({
   description,
   createLabel,
   emptyText,
-  path,
+  createPath,
+  itemPath,
   list,
   children,
 }: KnowledgeListProps<Item>) {
@@ -28,7 +29,7 @@ export function KnowledgeList<Item extends { id: string }>({
     <main className="flex flex-col gap-4 p-4">
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">{title}</h1>
-        <Link to={`${path}/novo`} className={primaryButton}>
+        <Link to={createPath} className={primaryButton}>
           {createLabel}
         </Link>
       </header>
@@ -45,7 +46,7 @@ export function KnowledgeList<Item extends { id: string }>({
         <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
           {list.data.map((item) => (
             <li key={item.id}>
-              <Link to={`${path}/${item.id}`} className="flex min-h-16 flex-col px-4 py-3">
+              <Link to={itemPath(item.id)} className="flex min-h-16 flex-col px-4 py-3">
                 {children(item)}
               </Link>
             </li>

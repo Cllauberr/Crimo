@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, type Location } from 'react-router'
 import { describeError } from '../api/client'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { primaryButton } from '../ui/styles'
@@ -15,7 +16,7 @@ export function LoginPage() {
 
   if (session.data) {
     const from = (location.state as { from?: Location } | null)?.from
-    return <Navigate to={from ?? '/hoje'} replace />
+    return <Navigate to={from ?? paths.today} replace />
   }
 
   const problem = login.error && describeError(login.error)

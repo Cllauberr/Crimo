@@ -1,3 +1,4 @@
+import { paths } from '../paths'
 import { useFaqs } from './knowledge'
 import { KnowledgeList } from './KnowledgeList'
 
@@ -8,7 +9,8 @@ export function FaqListPage() {
       description="Respostas prontas para a IA dar às dúvidas mais comuns."
       createLabel="Nova pergunta"
       emptyText="Você ainda não cadastrou perguntas."
-      path="/perguntas"
+      createPath={paths.newFaq}
+      itemPath={paths.faq}
       list={useFaqs()}
     >
       {(faq) => (

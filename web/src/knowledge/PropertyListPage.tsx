@@ -1,3 +1,4 @@
+import { paths } from '../paths'
 import { formatMoney } from '../ui/money'
 import { useProperties } from './knowledge'
 import { KnowledgeList } from './KnowledgeList'
@@ -9,7 +10,8 @@ export function PropertyListPage() {
       description="A IA só informa preço e disponibilidade do que está aqui."
       createLabel="Novo imóvel"
       emptyText="Você ainda não cadastrou imóveis."
-      path="/imoveis"
+      createPath={paths.newProperty}
+      itemPath={paths.property}
       list={useProperties()}
     >
       {(property) => (

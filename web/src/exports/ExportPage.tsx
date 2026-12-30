@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
 import { useDownload, type ExportKind } from './exports'
@@ -19,7 +20,7 @@ export function ExportPage() {
     <main className="flex flex-col gap-6 p-4">
       <header>
         <Link
-          to="/clientes"
+          to={paths.contacts}
           className="inline-flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Voltar para clientes

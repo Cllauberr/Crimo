@@ -12,6 +12,7 @@ import { FaqPage } from './knowledge/FaqPage'
 import { PropertyListPage } from './knowledge/PropertyListPage'
 import { PropertyPage } from './knowledge/PropertyPage'
 import { AppLayout } from './layout/AppLayout'
+import { paths } from './paths'
 import { OldContactsPage } from './reactivation/OldContactsPage'
 import { PilotReportPage } from './reports/PilotReportPage'
 import { TodayPage } from './today/TodayPage'
@@ -19,25 +20,25 @@ import { TodayPage } from './today/TodayPage'
 export function App() {
   return (
     <Routes>
-      <Route path="/entrar" element={<LoginPage />} />
+      <Route path={paths.login} element={<LoginPage />} />
       <Route element={<RequireSession />}>
         <Route element={<AppLayout />}>
-          <Route path="/hoje" element={<TodayPage />} />
-          <Route path="/hoje/indicadores" element={<PilotReportPage />} />
-          <Route path="/clientes" element={<ContactListPage />} />
-          <Route path="/clientes/novo" element={<NewContactPage />} />
-          <Route path="/clientes/antigos" element={<OldContactsPage />} />
-          <Route path="/clientes/importar" element={<ImportPage />} />
-          <Route path="/clientes/baixar" element={<ExportPage />} />
-          <Route path="/clientes/:contactId" element={<ContactPage />} />
-          <Route path="/clientes/:contactId/editar" element={<EditContactPage />} />
-          <Route path="/imoveis" element={<PropertyListPage />} />
-          <Route path="/imoveis/novo" element={<PropertyPage />} />
-          <Route path="/imoveis/:propertyId" element={<PropertyPage />} />
-          <Route path="/perguntas" element={<FaqListPage />} />
-          <Route path="/perguntas/novo" element={<FaqPage />} />
-          <Route path="/perguntas/:faqId" element={<FaqPage />} />
-          <Route path="*" element={<Navigate to="/hoje" replace />} />
+          <Route path={paths.today} element={<TodayPage />} />
+          <Route path={paths.pilotReport} element={<PilotReportPage />} />
+          <Route path={paths.contacts} element={<ContactListPage />} />
+          <Route path={paths.newContact} element={<NewContactPage />} />
+          <Route path={paths.oldContacts} element={<OldContactsPage />} />
+          <Route path={paths.importContacts} element={<ImportPage />} />
+          <Route path={paths.exportContacts} element={<ExportPage />} />
+          <Route path={paths.contact(':contactId')} element={<ContactPage />} />
+          <Route path={paths.editContact(':contactId')} element={<EditContactPage />} />
+          <Route path={paths.properties} element={<PropertyListPage />} />
+          <Route path={paths.newProperty} element={<PropertyPage />} />
+          <Route path={paths.property(':propertyId')} element={<PropertyPage />} />
+          <Route path={paths.faqs} element={<FaqListPage />} />
+          <Route path={paths.newFaq} element={<FaqPage />} />
+          <Route path={paths.faq(':faqId')} element={<FaqPage />} />
+          <Route path="*" element={<Navigate to={paths.today} replace />} />
         </Route>
       </Route>
     </Routes>

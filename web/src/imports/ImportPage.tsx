@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { paths } from '../paths'
 import { formatCount } from '../reports/formatCount'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
@@ -40,7 +41,7 @@ export function ImportPage() {
     <main className="flex flex-col gap-6 p-4">
       <header>
         <Link
-          to="/clientes"
+          to={paths.contacts}
           className="inline-flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Voltar para clientes
@@ -318,7 +319,7 @@ function DoneStep({ outcome, onStartOver }: DoneStepProps) {
             Corrigir o que não entrou
           </button>
         )}
-        <Link to="/clientes" className={failures.length > 0 ? secondaryButton : primaryButton}>
+        <Link to={paths.contacts} className={failures.length > 0 ? secondaryButton : primaryButton}>
           Ver clientes
         </Link>
         <button type="button" onClick={() => onStartOver([])} className={secondaryButton}>

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { formatPhone } from '../contacts/formatPhone'
+import { paths } from '../paths'
 import { Checkbox } from '../ui/Checkbox'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { primaryButton, secondaryButton } from '../ui/styles'
@@ -93,7 +94,7 @@ export function BatchForm({ candidates, template, start, more }: BatchFormProps)
                 />
               </div>
               <Link
-                to={`/clientes/${contact.id}`}
+                to={paths.contact(contact.id)}
                 aria-label={`Ver ficha de ${name}`}
                 className="flex min-h-11 shrink-0 items-center font-medium text-teal-700 underline"
               >
