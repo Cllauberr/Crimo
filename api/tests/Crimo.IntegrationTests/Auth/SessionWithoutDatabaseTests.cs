@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Xunit;
 
 namespace Crimo.IntegrationTests.Auth;
@@ -41,7 +42,7 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
     [InlineData(true, 4)]
     [InlineData(false, 0)]
     [InlineData(false, 4)]
-    public async Task Logout_only_erases_the_cookie(bool isDatabaseDown, int daysAfterLogin)
+    public async Task Logout_erases_the_cookie_with_or_without_the_database(bool isDatabaseDown, int daysAfterLogin)
     {
         await using var later = Create(isDatabaseDown, daysAfterLogin);
         using var client = await OpenSessionAsync(later);
@@ -100,6 +101,45 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
     }
 
+    /// <summary>O banco falha na conferência da sessão e volta antes da troca do carimbo.</summary>
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK)]
+    [InlineData(false, HttpStatusCode.Unauthorized)]
+    public async Task Database_back_during_logout_ends_the_sessions_only_for_a_session_still_valid(
+        bool isAlreadyEnded, HttpStatusCode currentSession)
+    {
+        await using var unstable = CreateFailing(new UncheckedSession());
+        var broker = await TestBroker.CreateAsync(factory.Services);
+        using var leaving = await OpenSessionAsync(unstable, broker);
+
+        if (isAlreadyEnded)
+        {
+            using var before = await broker.OpenSessionAsync(factory.CreateClient());
+            using var ended = await before.PostAsync("/api/auth/logout", content: null, CancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+        }
+
+        using var current = await broker.OpenSessionAsync(factory.CreateClient());
+
+        using var response = await leaving.PostAsync("/api/auth/logout", content: null, CancellationToken);
+        using var afterLogout = await current.GetAsync("/api/auth/me", CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(currentSession, afterLogout.StatusCode);
+    }
+
+    [Fact]
+    public async Task Database_lost_after_the_check_still_erases_the_cookie()
+    {
+        await using var unstable = CreateFailing(new FailingWrite());
+        using var client = await OpenSessionAsync(unstable);
+
+        using var response = await client.PostAsync("/api/auth/logout", content: null, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.StartsWith("crimo_session=;", Assert.Single(SessionCookies(response)));
+    }
+
     /// <summary>Só erro de banco deixa sair sem conferir: um defeito nosso não pode passar por saída bem-sucedida.</summary>
     [Fact]
     public async Task Logout_does_not_hide_an_error_that_is_not_from_the_database()
@@ -135,10 +175,12 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.ConfigureDbContext<CrimoDbContext>(options => options.AddInterceptors(database))));
 
+    private async Task<HttpClient> OpenSessionAsync(WebApplicationFactory<Program> target) =>
+        await OpenSessionAsync(target, await TestBroker.CreateAsync(factory.Services));
+
     /// <summary>Entra com o banco no ar e leva o cookie e o código anti-CSRF para a outra API.</summary>
-    private async Task<HttpClient> OpenSessionAsync(WebApplicationFactory<Program> target)
+    private async Task<HttpClient> OpenSessionAsync(WebApplicationFactory<Program> target, TestBroker broker)
     {
-        var broker = await TestBroker.CreateAsync(factory.Services);
         var cookies = new CookieContainer();
         using var online = factory.CreateDefaultClient(new CookieContainerHandler(cookies));
         var session = await broker.LoginAsync(online);
@@ -156,6 +198,26 @@ public class SessionWithoutDatabaseTests(CrimoApiFactory factory) : IClassFixtur
     private sealed class LaterClock(TimeSpan delay) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + delay;
+    }
+
+    private sealed class UncheckedSession : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default) =>
+            throw new NpgsqlException("falha simulada");
+    }
+
+    private sealed class FailingWrite : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            throw new NpgsqlException("falha simulada");
     }
 
     private sealed class BrokenCheck : DbCommandInterceptor

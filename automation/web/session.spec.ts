@@ -16,9 +16,8 @@ test('sessão que cai com a ficha aberta avisa na entrada e volta para a ficha',
   const heading = page.getByRole('heading', { name: 'Ana Exemplo', level: 1 })
   await expect(heading).toBeVisible()
 
-  // Sem o cookie, a API recusa o próximo pedido, como faz com a sessão vencida.
-  // A troca pelo comando não serve aqui: ela só aceita a senha digitada em um terminal.
-  await page.context().clearCookies()
+  // O corretor sai em outro aparelho, e isso encerra também a sessão desta tela.
+  expect((await session.send('POST', '/api/auth/logout')).status()).toBe(204)
   // A ficha aberta procura novidades sozinha, sem ninguém tocar na tela.
   await expect(notice).toBeVisible({ timeout: 20_000 })
 
