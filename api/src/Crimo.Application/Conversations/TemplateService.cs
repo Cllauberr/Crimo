@@ -17,6 +17,7 @@ public class TemplateService(
     TimeProvider clock)
 {
     public const string MissingNumber = "Falta ligar o número do WhatsApp.";
+    public const string MissingTemplate = "Falta um modelo aprovado pelo WhatsApp.";
 
     /// <summary>Quantos modelos seguidos sem resposta. Hipótese, até a Q-23.</summary>
     private const int MaxUnanswered = 2;

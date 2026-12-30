@@ -19,8 +19,6 @@ public class ReactivationBatchService(
     IJobQueue jobs,
     TimeProvider clock)
 {
-    private const string MissingTemplate = "Falta um modelo aprovado pelo WhatsApp.";
-
     /// <summary>A mensagem que o lote vai enviar, para o corretor ler antes de aprovar.</summary>
     public async Task<BatchTemplate> FindTemplateAsync(Guid brokerId, CancellationToken cancellationToken)
     {
@@ -31,7 +29,7 @@ public class ReactivationBatchService(
 
         return await templates.FindApprovedAsync(phoneNumberId, MessageTemplate.Reactivation, cancellationToken) is { } template
             ? new BatchTemplate(template.Body, Obstacle: null)
-            : new BatchTemplate(Body: null, MissingTemplate);
+            : new BatchTemplate(Body: null, TemplateService.MissingTemplate);
     }
 
     /// <summary>Se um dos clientes não puder receber, o lote inteiro não começa, e o corretor escolhe de novo.</summary>
@@ -145,7 +143,7 @@ public class ReactivationBatchService(
         else if (await templates.FindApprovedAsync(
             target.PhoneNumberId!, MessageTemplate.Reactivation, cancellationToken) is not { } template)
         {
-            item.Skip(MissingTemplate);
+            item.Skip(TemplateService.MissingTemplate);
         }
         else if (job.ApprovedBody is not null && job.ApprovedBody != template.Body)
         {

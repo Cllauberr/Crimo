@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crimo.Api.Contacts;
 using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
 using Crimo.Infrastructure.Identity;
@@ -45,7 +46,7 @@ public static class SimulateContactCommand
 
         if (!PhoneNumber.TryParse(await AskAsync("Telefone fictício, com DDD: ", input, output), out var phone))
         {
-            return await FailAsync(output, "Informe o telefone com DDD.");
+            return await FailAsync(output, ContactEndpoints.InvalidPhoneMessage);
         }
 
         await output.WriteLineAsync("Escreva como o cliente. Linha vazia termina.");
