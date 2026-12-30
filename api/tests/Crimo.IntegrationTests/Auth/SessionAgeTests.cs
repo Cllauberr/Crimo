@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Crimo.Api.Auth;
 using Crimo.Api.Simulation;
@@ -55,10 +56,11 @@ public class SessionAgeTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFa
         Assert.Equal(HttpStatusCode.Unauthorized, await GetSessionStatusAsync(client));
     }
 
-    /// <summary>Os cookies de antes do limite não têm o instante da entrada.</summary>
+    /// <summary>Os cookies de antes do limite não têm o instante da entrada, e um relógio adiantado grava um no futuro.</summary>
     [Fact]
-    public async Task Cookie_that_does_not_say_when_the_login_was_is_refused()
+    public async Task Cookie_is_accepted_only_with_a_login_time_that_makes_sense()
     {
+        var now = DateTimeOffset.UtcNow;
         var cookies = new CookieContainer();
         var broker = await TestBroker.CreateAsync(factory.Services);
         using var client = factory.CreateDefaultClient(new CookieContainerHandler(cookies));
@@ -69,13 +71,35 @@ public class SessionAgeTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFa
             .TicketDataFormat;
         var cookie = cookies.GetCookies(factory.Server.BaseAddress)[SessionCookie]!;
         var ticket = format.Unprotect(cookie.Value)!;
-        cookie.Value = format.Protect(ticket);
-        Assert.Equal(HttpStatusCode.OK, await GetSessionStatusAsync(client));
 
-        Assert.True(ticket.Properties.Items.Remove(AuthSetup.LoginTimeKey));
-        cookie.Value = format.Protect(ticket);
+        Assert.Equal(HttpStatusCode.OK, await GetStatusWithLoginTimeAsync(ToSeconds(now)));
+        Assert.Equal(HttpStatusCode.OK, await GetStatusWithLoginTimeAsync(ToSeconds(now.AddMinutes(4))));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, await GetSessionStatusAsync(client));
+        string?[] refused =
+        [
+            null,
+            "ontem",
+            ToSeconds(now.AddMinutes(10)),
+            ToSeconds(now.AddDays(5)),
+            long.MaxValue.ToString(CultureInfo.InvariantCulture),
+            long.MinValue.ToString(CultureInfo.InvariantCulture),
+        ];
+
+        foreach (var loginTime in refused)
+        {
+            var status = await GetStatusWithLoginTimeAsync(loginTime);
+            Assert.True(status == HttpStatusCode.Unauthorized, $"Entrada em '{loginTime}' respondeu {(int)status}.");
+        }
+
+        Task<HttpStatusCode> GetStatusWithLoginTimeAsync(string? loginTime)
+        {
+            ticket.Properties.SetString(AuthSetup.LoginTimeKey, loginTime);
+            cookie.Value = format.Protect(ticket);
+            return GetSessionStatusAsync(client);
+        }
+
+        static string ToSeconds(DateTimeOffset moment) =>
+            moment.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
     }
 
     private WebApplicationFactory<Program> CreateWithClock(TimeProvider clock) =>

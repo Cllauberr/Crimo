@@ -18,6 +18,9 @@ public static class AuthSetup
 
     private static readonly TimeSpan MaxSessionAge = TimeSpan.FromDays(30);
 
+    /// <summary>Sem esta folga, um pequeno acerto no relógio do servidor derrubaria quem acabou de entrar.</summary>
+    private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
+
     public static IServiceCollection AddCrimoAuth(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -105,8 +108,11 @@ public static class AuthSetup
         return Task.CompletedTask;
     }
 
-    /// <summary>Um cookie sem o instante da entrada é de antes desta regra e não há como saber a idade dele.</summary>
-    private static bool IsTooOld(CookieValidatePrincipalContext context)
+    /// <summary>
+    /// Um cookie sem o instante da entrada é de antes desta regra e não há como saber a idade dele.
+    /// Um instante no futuro, de quando o relógio estava adiantado, faria a sessão passar do limite.
+    /// </summary>
+    private static bool IsOutsideAgeLimit(CookieValidatePrincipalContext context)
     {
         if (!long.TryParse(context.Properties.GetString(LoginTimeKey), CultureInfo.InvariantCulture, out var loginTime))
         {
@@ -114,7 +120,8 @@ public static class AuthSetup
         }
 
         var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
-        return now - DateTimeOffset.FromUnixTimeSeconds(loginTime) >= MaxSessionAge;
+        return loginTime > (now + ClockTolerance).ToUnixTimeSeconds()
+            || loginTime <= (now - MaxSessionAge).ToUnixTimeSeconds();
     }
 
     /// <summary>
@@ -126,7 +133,7 @@ public static class AuthSetup
     {
         var metadata = context.HttpContext.GetEndpoint()?.Metadata;
 
-        if (metadata?.GetMetadata<IgnoresSession>() is not null || IsTooOld(context))
+        if (metadata?.GetMetadata<IgnoresSession>() is not null || IsOutsideAgeLimit(context))
         {
             context.RejectPrincipal();
             return;
