@@ -62,6 +62,50 @@ public sealed class AnswerTests(CrimoApiFactory factory) : ConversationTestBase(
     }
 
     [Fact]
+    public async Task Document_card_and_account_numbers_never_reach_the_AI()
+    {
+        string[] bodies =
+        [
+            "meu cpf é 111.444.777-35 e o cartão 4111 1111 1111 1111",
+            "minha conta é",
+            "12345-6",
+            "tenho R$ 45.500,00 de entrada, me liga 88999990001 dia 10/12",
+        ];
+        var job = await ReceiveAsync(bodies[0]);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var contact = (await scope.ServiceProvider.GetRequiredService<IConversationRepository>()
+                .FindTargetAsync(job.ConversationId, CancellationToken))!.Contact;
+            await using var facts = TestDatabase.CreateContext();
+            facts.Add(new ContactFact
+            {
+                ContactId = contact.Id,
+                Kind = FactKind.IncomeType,
+                Value = "Autônomo, cnpj 11.222.333/0001-81",
+                Status = FactStatus.Declared,
+                CreatedAt = Clock.GetUtcNow(),
+            });
+            await facts.SaveChangesAsync(CancellationToken);
+        }
+
+        foreach (var body in bodies[1..])
+        {
+            job = await ReceiveAsync(body);
+        }
+
+        await RunAsync(job);
+
+        var request = Assert.Single(Assistant.Requests);
+        Assert.Equal(
+            ["meu cpf é [documento] e o cartão [cartão]", bodies[1], "[conta]", bodies[3]],
+            request.History.Select(message => message.Body));
+        Assert.Equal("Autônomo, cnpj [documento]", Assert.Single(request.KnownFacts).Value);
+        Assert.Equal(HandoffReason.SensitiveData, (await HandoffAsync(job)).Reason);
+        Assert.Equal(bodies, (await MessagesAsync(job)).Take(bodies.Length).Select(message => message.Body));
+        Assert.Contains((FactKind.IncomeType, "Autônomo, cnpj 11.222.333/0001-81", null), await FactsAsync(job));
+    }
+
+    [Fact]
     public async Task New_attempt_sends_the_same_answer_without_asking_again()
     {
         var job = await ReceiveAsync("oi");
