@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { noName } from '../contacts/contacts'
 import { formatPhone } from '../contacts/formatPhone'
 import { paths } from '../paths'
 import { Checkbox } from '../ui/Checkbox'
@@ -74,7 +75,7 @@ export function BatchForm({ candidates, template, start, more }: BatchFormProps)
       </p>
       <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
         {candidates.map(({ contact, lastTopic, canSend, obstacle }) => {
-          const name = contact.name ?? 'Sem nome'
+          const name = contact.name ?? noName
           const isChosen = chosen.includes(contact.id)
           return (
             <li key={contact.id} className="flex items-start justify-between gap-3 px-4 py-3">

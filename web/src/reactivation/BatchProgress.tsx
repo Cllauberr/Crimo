@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
+import { noName } from '../contacts/contacts'
 import { paths } from '../paths'
 import { formatDateTime } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -55,7 +56,7 @@ export function BatchProgress({ startedId }: BatchProgressProps) {
                   className="flex min-h-11 flex-col justify-center py-1 wrap-anywhere"
                 >
                   <span className="font-medium text-teal-700 underline">
-                    {contact.name ?? 'Sem nome'}
+                    {contact.name ?? noName}
                   </span>
                   <span className="text-sm text-stone-600">{reason}</span>
                 </Link>

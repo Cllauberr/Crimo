@@ -2,7 +2,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { ConsentSection } from './ConsentSection'
-import { useContactDetail } from './contacts'
+import { noName, useContactDetail } from './contacts'
 import { ConversationSection } from './ConversationSection'
 import { EraseSection } from './EraseSection'
 import { FactsSection } from './FactsSection'
@@ -43,7 +43,7 @@ export function ContactPage() {
           </p>
         )}
         <div className="flex items-start justify-between gap-4">
-          <h1 className="min-w-0 text-2xl font-bold wrap-anywhere">{contact.name ?? 'Sem nome'}</h1>
+          <h1 className="min-w-0 text-2xl font-bold wrap-anywhere">{contact.name ?? noName}</h1>
           <Link
             to={paths.editContact(contact.id)}
             className="flex min-h-11 items-center px-2 font-medium text-teal-700 underline"

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
-import { useContactList } from './contacts'
+import { noName, useContactList } from './contacts'
 import { formatPhone } from './formatPhone'
 import { stageLabels, stages } from './stages'
 
@@ -142,9 +142,7 @@ export function ContactListPage() {
                 className="flex min-h-16 items-center justify-between gap-3 px-4 py-3"
               >
                 <span className="min-w-0">
-                  <span className="block font-medium wrap-anywhere">
-                    {contact.name ?? 'Sem nome'}
-                  </span>
+                  <span className="block font-medium wrap-anywhere">{contact.name ?? noName}</span>
                   <span className="block text-sm text-stone-600">{formatPhone(contact.phone)}</span>
                 </span>
                 <span className="shrink-0 text-sm text-stone-700">

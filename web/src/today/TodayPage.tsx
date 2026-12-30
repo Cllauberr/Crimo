@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useLogout } from '../auth/session'
+import { noName } from '../contacts/contacts'
 import { formatPhone } from '../contacts/formatPhone'
 import { actionLabels } from '../contacts/nextActionTypes'
 import { conversationHash, paths } from '../paths'
@@ -130,7 +131,7 @@ function DayItem({ contact, title, section = '', children }: DayItemProps) {
         className="flex min-h-16 flex-col px-4 py-3"
       >
         <span className="font-medium wrap-anywhere">
-          {contact.name ?? (contact.phone ? formatPhone(contact.phone) : 'Sem nome')}
+          {contact.name ?? (contact.phone ? formatPhone(contact.phone) : noName)}
         </span>
         <span className="wrap-anywhere">{title}</span>
         <span className="text-sm text-stone-600">{children}</span>

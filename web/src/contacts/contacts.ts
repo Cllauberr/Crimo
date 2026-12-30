@@ -19,6 +19,9 @@ export type NextAction = Schemas['NextAction']
 export type Fact = Schemas['Fact']
 export type ContactFilter = { search?: string; stage?: Stage }
 
+/** O que aparece no lugar do nome de quem não o informou. */
+export const noName = 'Sem nome'
+
 const contactsKey = ['contacts']
 export const contactListKey = [...contactsKey, 'list']
 const contactDetailKey = [...contactsKey, 'detail']

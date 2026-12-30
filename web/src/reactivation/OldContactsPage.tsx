@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { noName } from '../contacts/contacts'
 import { formatPhone } from '../contacts/formatPhone'
 import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -72,7 +73,7 @@ export function OldContactsPage() {
                   to={paths.contact(contact.id)}
                   className="flex min-h-16 flex-col justify-center px-4 py-3"
                 >
-                  <span className="font-medium wrap-anywhere">{contact.name ?? 'Sem nome'}</span>
+                  <span className="font-medium wrap-anywhere">{contact.name ?? noName}</span>
                   <span className="text-sm text-stone-600">{formatPhone(contact.phone)}</span>
                   {lastTopic && (
                     <span className="text-sm wrap-anywhere text-stone-600">
