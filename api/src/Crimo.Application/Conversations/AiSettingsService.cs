@@ -23,7 +23,7 @@ public class AiSettingsService(IAiSettingsRepository repository, TimeProvider cl
             {
                 BrokerId = brokerId,
                 Actor = AuditActor.Broker,
-                Action = isEnabled ? "TurnedOn" : "TurnedOff",
+                Action = isEnabled ? AuditAction.TurnedOn : AuditAction.TurnedOff,
                 Entity = nameof(AiSettings),
                 EntityId = brokerId,
                 OccurredAt = clock.GetUtcNow(),

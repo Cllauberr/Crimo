@@ -30,7 +30,7 @@ public class BrokerConversationService(
         {
             if (target.Conversation.ReturnToAi(clock.GetUtcNow()))
             {
-                await CloseHandoffAsync(target, "ReturnedToAi", cancellationToken);
+                await CloseHandoffAsync(target, AuditAction.ReturnedToAi, cancellationToken);
             }
         }
         else
@@ -126,11 +126,11 @@ public class BrokerConversationService(
         {
             // Uma resposta da IA que ainda não saiu interromperia o corretor.
             await conversations.FailPendingRepliesAsync(target.Conversation.Id, cancellationToken);
-            await CloseHandoffAsync(target, "TakenOver", cancellationToken);
+            await CloseHandoffAsync(target, AuditAction.TakenOver, cancellationToken);
         }
     }
 
-    private async Task CloseHandoffAsync(ConversationTarget target, string action, CancellationToken cancellationToken)
+    private async Task CloseHandoffAsync(ConversationTarget target, AuditAction action, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         (await conversations.FindOpenHandoffAsync(target.Conversation.Id, cancellationToken))?.Resolve(now);

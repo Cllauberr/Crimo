@@ -19,7 +19,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         contacts.Add(contact);
         contacts.Add(NextAction.CreateDefault(contact.Id, now));
 
-        return await SaveAsync(contact, "Created", cancellationToken);
+        return await SaveAsync(contact, AuditAction.Created, cancellationToken);
     }
 
     public async Task<SaveContactResult> UpdateAsync(
@@ -34,7 +34,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         }
 
         return contact.Update(name, phone, source)
-            ? await SaveAsync(contact, "Updated", cancellationToken)
+            ? await SaveAsync(contact, AuditAction.Updated, cancellationToken)
             : new SaveContactResult.Saved(contact);
     }
 
@@ -55,12 +55,12 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         {
             contacts.Add(change);
             await EnsureNextActionAsync(contact, now, cancellationToken);
-            return await SaveAsync(contact, "StageChanged", cancellationToken);
+            return await SaveAsync(contact, AuditAction.StageChanged, cancellationToken);
         }
 
         return contact.LostReason == previousReason
             ? new SaveContactResult.Saved(contact)
-            : await SaveAsync(contact, "Updated", cancellationToken);
+            : await SaveAsync(contact, AuditAction.Updated, cancellationToken);
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         {
             BrokerId = brokerId,
             Actor = AuditActor.Broker,
-            Action = "Erased",
+            Action = AuditAction.Erased,
             Entity = nameof(Contact),
             EntityId = contactId,
             OccurredAt = now,
@@ -119,7 +119,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         {
             BrokerId = contact.BrokerId,
             Actor = actor,
-            Action = "ConsentRegistered",
+            Action = AuditAction.ConsentRegistered,
             Entity = nameof(Contact),
             EntityId = contact.Id,
             OccurredAt = now,
@@ -158,7 +158,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
             {
                 BrokerId = contact.BrokerId,
                 Actor = AuditActor.System,
-                Action = "Updated",
+                Action = AuditAction.Updated,
                 Entity = nameof(NextAction),
                 EntityId = action.Id,
                 OccurredAt = now,
@@ -178,7 +178,7 @@ public class ContactService(IContactRepository contacts, TimeProvider clock)
         }
     }
 
-    private async Task<SaveContactResult> SaveAsync(Contact contact, string action, CancellationToken cancellationToken)
+    private async Task<SaveContactResult> SaveAsync(Contact contact, AuditAction action, CancellationToken cancellationToken)
     {
         contacts.Add(new AuditEntry
         {

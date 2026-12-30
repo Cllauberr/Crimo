@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Crimo.Domain;
+using Crimo.Domain.Audit;
 using Crimo.Domain.Contacts;
 using Crimo.IntegrationTests.Auth;
 using Microsoft.EntityFrameworkCore;
@@ -43,7 +44,7 @@ public class ContactImportTests(CrimoApiFactory factory) : IClassFixture<CrimoAp
             var action = await context.NextActions.SingleAsync(action => action.ContactId == contact.Id, CancellationToken);
             Assert.Equal(NextActionType.BrokerTask, action.Type);
             var entry = await context.AuditEntries.SingleAsync(entry => entry.EntityId == contact.Id, CancellationToken);
-            Assert.Equal("Imported", entry.Action);
+            Assert.Equal("Imported", entry.Action.ToString());
         }
     }
 
@@ -167,7 +168,7 @@ public class ContactImportTests(CrimoApiFactory factory) : IClassFixture<CrimoAp
         Assert.Equal(["João Exemplo", "Maria à mão"], (await ListNamesAsync(client)).Order());
         await using var final = TestDatabase.CreateContext();
         Assert.Equal(1, await final.AuditEntries.CountAsync(
-            entry => entry.BrokerId == broker.Id && entry.Action == "Imported", CancellationToken));
+            entry => entry.BrokerId == broker.Id && entry.Action == AuditAction.Imported, CancellationToken));
 
         async Task WaitForBlockedInsertAsync()
         {

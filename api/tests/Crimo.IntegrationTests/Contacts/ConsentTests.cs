@@ -45,7 +45,7 @@ public class ConsentTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
         var contact = await context.Contacts.SingleAsync(contact => contact.Id == id, CancellationToken);
         Assert.Equal(records[^1].RecordedAt, contact.ConsentRecordedAt);
         Assert.Equal(2, await context.AuditEntries.CountAsync(
-            entry => entry.EntityId == id && entry.Action == "ConsentRegistered", CancellationToken));
+            entry => entry.EntityId == id && entry.Action == AuditAction.ConsentRegistered, CancellationToken));
     }
 
     [Fact]

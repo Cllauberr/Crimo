@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crimo.Api.Contacts;
 using Crimo.Domain.Contacts;
 using Crimo.Domain.Conversations;
 using Crimo.Infrastructure.Identity;
@@ -29,9 +30,9 @@ public static class SimulateContactCommand
             return await FailAsync(output, "O simulador só funciona em desenvolvimento.");
         }
 
-        if (services.GetRequiredService<IConfiguration>()["WhatsApp:AppSecret"] is not { Length: > 0 } secret)
+        if (services.GetRequiredService<IConfiguration>()[WebhookEndpoints.AppSecretSetting] is not { Length: > 0 } secret)
         {
-            return await FailAsync(output, "Configure WhatsApp:AppSecret com dotnet user-secrets. Veja o README.");
+            return await FailAsync(output, $"Configure {WebhookEndpoints.AppSecretSetting} com dotnet user-secrets. Veja o README.");
         }
 
         var email = await AskAsync("E-mail do corretor: ", input, output);
@@ -45,7 +46,7 @@ public static class SimulateContactCommand
 
         if (!PhoneNumber.TryParse(await AskAsync("Telefone fictício, com DDD: ", input, output), out var phone))
         {
-            return await FailAsync(output, "Informe o telefone com DDD.");
+            return await FailAsync(output, ContactEndpoints.InvalidPhoneMessage);
         }
 
         await output.WriteLineAsync("Escreva como o cliente. Linha vazia termina.");

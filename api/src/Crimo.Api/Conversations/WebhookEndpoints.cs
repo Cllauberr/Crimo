@@ -10,6 +10,7 @@ public static partial class WebhookEndpoints
 {
     public const string Route = "/webhooks/whatsapp";
     public const string SignatureHeader = "X-Hub-Signature-256";
+    public const string AppSecretSetting = "WhatsApp:AppSecret";
 
     /// <summary>A Meta envia até 3 MB por evento.</summary>
     private const int MaxBodySize = 4 * 1024 * 1024;
@@ -52,7 +53,7 @@ public static partial class WebhookEndpoints
         var content = body.GetBuffer().AsMemory(0, (int)body.Length);
 
         if (!WebhookSignature.IsValid(
-            content.Span, request.Headers[SignatureHeader], configuration["WhatsApp:AppSecret"]))
+            content.Span, request.Headers[SignatureHeader], configuration[AppSecretSetting]))
         {
             return TypedResults.Problem(title: "Assinatura inválida.", statusCode: StatusCodes.Status401Unauthorized);
         }

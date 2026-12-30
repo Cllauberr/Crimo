@@ -239,7 +239,7 @@ public class ContactTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFacto
         var entries = await context.AuditEntries.Where(entry => entry.EntityId == id)
             .OrderBy(entry => entry.OccurredAt).ToListAsync(CancellationToken);
 
-        Assert.Equal(["Created", "Updated"], entries.Select(entry => entry.Action));
+        Assert.Equal(["Created", "Updated"], entries.Select(entry => entry.Action.ToString()));
         Assert.DoesNotContain("Maria", JsonSerializer.Serialize(entries));
     }
 

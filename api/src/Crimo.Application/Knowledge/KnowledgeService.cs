@@ -12,7 +12,7 @@ public class KnowledgeService(IKnowledgeRepository knowledge, TimeProvider clock
         var property = Property.Create(brokerId, details, clock.GetUtcNow());
         knowledge.Add(property);
 
-        await SaveAsync(brokerId, "Created", nameof(Property), property.Id, cancellationToken);
+        await SaveAsync(brokerId, AuditAction.Created, nameof(Property), property.Id, cancellationToken);
         return property;
     }
 
@@ -39,7 +39,7 @@ public class KnowledgeService(IKnowledgeRepository knowledge, TimeProvider clock
             });
         }
 
-        await SaveAsync(brokerId, "Updated", nameof(Property), property.Id, cancellationToken);
+        await SaveAsync(brokerId, AuditAction.Updated, nameof(Property), property.Id, cancellationToken);
         return property;
     }
 
@@ -49,7 +49,7 @@ public class KnowledgeService(IKnowledgeRepository knowledge, TimeProvider clock
         var faq = Faq.Create(brokerId, question, answer, isActive, clock.GetUtcNow());
         knowledge.Add(faq);
 
-        await SaveAsync(brokerId, "Created", nameof(Faq), faq.Id, cancellationToken);
+        await SaveAsync(brokerId, AuditAction.Created, nameof(Faq), faq.Id, cancellationToken);
         return faq;
     }
 
@@ -61,14 +61,14 @@ public class KnowledgeService(IKnowledgeRepository knowledge, TimeProvider clock
 
         if (faq is not null && faq.Update(question, answer, isActive))
         {
-            await SaveAsync(brokerId, "Updated", nameof(Faq), faq.Id, cancellationToken);
+            await SaveAsync(brokerId, AuditAction.Updated, nameof(Faq), faq.Id, cancellationToken);
         }
 
         return faq;
     }
 
     private Task SaveAsync(
-        Guid brokerId, string action, string entity, Guid entityId, CancellationToken cancellationToken)
+        Guid brokerId, AuditAction action, string entity, Guid entityId, CancellationToken cancellationToken)
     {
         knowledge.Add(new AuditEntry
         {

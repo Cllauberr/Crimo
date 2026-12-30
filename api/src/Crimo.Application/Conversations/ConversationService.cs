@@ -116,7 +116,7 @@ public class ConversationService(IConversationRepository conversations, IJobQueu
         {
             BrokerId = brokerId,
             Actor = AuditActor.System,
-            Action = "Created",
+            Action = AuditAction.Created,
             Entity = nameof(Contact),
             EntityId = contact.Id,
             OccurredAt = now,

@@ -45,7 +45,7 @@ public class FollowUpService(
         }
         else
         {
-            HandToBroker(target.Contact, action, "Falta um modelo aprovado pelo WhatsApp.", now);
+            HandToBroker(target.Contact, action, TemplateService.MissingTemplate, now);
         }
 
         await SaveAsync(cancellationToken);
@@ -91,7 +91,7 @@ public class FollowUpService(
     {
         BrokerId = contact.BrokerId,
         Actor = AuditActor.System,
-        Action = "Updated",
+        Action = AuditAction.Updated,
         Entity = nameof(NextAction),
         EntityId = action.Id,
         OccurredAt = now,

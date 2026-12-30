@@ -53,7 +53,7 @@ public class FactService(IContactRepository contacts, TimeProvider clock)
         {
             BrokerId = brokerId,
             Actor = AuditActor.Broker,
-            Action = "Confirmed",
+            Action = AuditAction.Confirmed,
             Entity = nameof(ContactFact),
             EntityId = confirmed.Id,
             OccurredAt = now,

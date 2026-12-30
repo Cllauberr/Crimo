@@ -45,7 +45,7 @@ public class ContactImportService(IContactRepository contacts, TimeProvider cloc
             {
                 BrokerId = brokerId,
                 Actor = AuditActor.Broker,
-                Action = "Imported",
+                Action = AuditAction.Imported,
                 Entity = nameof(Contact),
                 EntityId = contact.Id,
                 OccurredAt = now,

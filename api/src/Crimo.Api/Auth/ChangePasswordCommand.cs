@@ -90,7 +90,7 @@ public static class ChangePasswordCommand
             BrokerId = brokerId,
             // O terminal não sabe quem digitou, e como corretor a troca contaria como dia de uso nos indicadores.
             Actor = AuditActor.System,
-            Action = "PasswordChanged",
+            Action = AuditAction.PasswordChanged,
             Entity = nameof(Broker),
             EntityId = brokerId,
             OccurredAt = services.GetRequiredService<TimeProvider>().GetUtcNow(),

@@ -61,7 +61,7 @@ public class ChangePasswordCommandTests(CrimoApiFactory factory) : IClassFixture
         var entry = await context.AuditEntries.SingleAsync(item => item.BrokerId == broker.Id, CancellationToken);
         Assert.Equal(
             (AuditActor.System, "PasswordChanged", "Broker", broker.Id),
-            (entry.Actor, entry.Action, entry.Entity, entry.EntityId));
+            (entry.Actor, entry.Action.ToString(), entry.Entity, entry.EntityId));
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public sealed class EraseContactTests(CrimoApiFactory factory) : ConversationTes
             .Select(item => item.Payload).ToListAsync(CancellationToken);
         Assert.DoesNotContain(pending, payload => owned.Any(item => payload.Contains(item.ToString(), StringComparison.Ordinal)));
         var entry = await context.AuditEntries.SingleAsync(
-            item => item.EntityId == id && item.Action == "Erased", CancellationToken);
+            item => item.EntityId == id && item.Action == AuditAction.Erased, CancellationToken);
         Assert.Equal((AuditActor.Broker, Broker.Id), (entry.Actor, entry.BrokerId));
     }
 

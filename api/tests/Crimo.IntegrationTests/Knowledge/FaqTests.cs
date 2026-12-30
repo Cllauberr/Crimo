@@ -52,7 +52,7 @@ public class FaqTests(CrimoApiFactory factory) : IClassFixture<CrimoApiFactory>
         var audited = await context.AuditEntries
             .Where(entry => entry.EntityId == id)
             .OrderBy(entry => entry.OccurredAt)
-            .Select(entry => entry.Action)
+            .Select(entry => entry.Action.ToString())
             .ToListAsync(CancellationToken);
         Assert.Equal(["Created", "Updated"], audited);
     }
