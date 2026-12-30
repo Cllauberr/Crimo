@@ -105,10 +105,75 @@ public class PasswordHashStrengthTests(CrimoApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, await LoginAsync(client, broker with { Password = NewPassword }));
     }
 
+    /// <summary>O Identity não grava um corretor com cadastro inválido, então o hash antigo fica; a entrada não pode depender da troca.</summary>
+    [Fact]
+    public async Task Broker_that_Identity_refuses_to_save_still_logs_in()
+    {
+        var broker = await TestBroker.CreateAsync(factory.Services);
+        await SaveOldHashAsync(broker.Email, broker.Password);
+        await using var context = TestDatabase.CreateContext();
+        var saved = context.Users.Where(user => user.Id == broker.Id);
+        await saved.ExecuteUpdateAsync(user => user.SetProperty(item => item.UserName, "nome com espaço"), CancellationToken);
+        using var client = factory.CreateClient();
+
+        try
+        {
+            var status = await LoginAsync(client, broker).WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
+
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Equal(HttpStatusCode.OK, await GetSessionStatusAsync(client));
+            Assert.Equal(OldIterations, await ReadIterationsAsync(broker.Email));
+        }
+        finally
+        {
+            await saved.ExecuteDeleteAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task Block_saved_while_the_hash_is_replaced_refuses_the_login_and_stays()
+    {
+        var broker = await TestBroker.CreateAsync(factory.Services);
+        await SaveOldHashAsync(broker.Email, broker.Password);
+        await using var paused = PauseAfterFirstChecks(1, () => BlockAsync(broker.Email).GetAwaiter().GetResult());
+        using var client = paused.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(client, broker));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetSessionStatusAsync(client));
+        await using var context = TestDatabase.CreateContext();
+        var saved = await context.Users.SingleAsync(user => user.Id == broker.Id, CancellationToken);
+        Assert.True(saved.LockoutEnd > DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task Broker_deleted_while_the_hash_is_replaced_is_refused()
+    {
+        var broker = await TestBroker.CreateAsync(factory.Services);
+        await SaveOldHashAsync(broker.Email, broker.Password);
+        await using var paused = PauseAfterFirstChecks(1, () =>
+        {
+            using var context = TestDatabase.CreateContext();
+            Assert.Equal(1, context.Users.Where(user => user.Id == broker.Id).ExecuteDelete());
+        });
+        using var client = paused.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(client, broker));
+    }
+
     private WebApplicationFactory<Program> PauseAfterFirstChecks(int checks, Action pause) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.AddSingleton<IPasswordHasher<Broker>>(provider => new PausingPasswordHasher(
                 provider.GetRequiredService<IOptions<PasswordHasherOptions>>(), checks, pause))));
+
+    private async Task BlockAsync(string email)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Broker>>();
+        var result = await users.SetLockoutEndDateAsync(
+            (await users.FindByEmailAsync(email))!, DateTimeOffset.UtcNow.AddMinutes(15));
+        Assert.True(result.Succeeded);
+    }
 
     private static async Task SaveOldHashAsync(string email, string password)
     {
