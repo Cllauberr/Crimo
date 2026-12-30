@@ -9,7 +9,7 @@ public class AuditEntry
 
     public required AuditActor Actor { get; init; }
 
-    public required string Action { get; init; }
+    public required AuditAction Action { get; init; }
 
     public required string Entity { get; init; }
 

@@ -91,7 +91,7 @@ public class FollowUpService(
     {
         BrokerId = contact.BrokerId,
         Actor = AuditActor.System,
-        Action = "Updated",
+        Action = AuditAction.Updated,
         Entity = nameof(NextAction),
         EntityId = action.Id,
         OccurredAt = now,

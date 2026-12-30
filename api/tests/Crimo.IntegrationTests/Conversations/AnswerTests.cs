@@ -180,7 +180,7 @@ public sealed class AnswerTests(CrimoApiFactory factory) : ConversationTestBase(
                 action => action.ContactId == contactId && action.Type == NextActionType.FollowUp, CancellationToken);
             Assert.Equal(NextActionStatus.Canceled, followUp.Status);
             Assert.Equal(AuditActor.Ai, (await context.AuditEntries.SingleAsync(
-                entry => entry.EntityId == contactId && entry.Action == "ConsentRegistered", CancellationToken)).Actor);
+                entry => entry.EntityId == contactId && entry.Action == AuditAction.ConsentRegistered, CancellationToken)).Actor);
         }
 
         await RunAsync(await ReceiveAsync("mudei de ideia, to querendo comprar uma casa"));

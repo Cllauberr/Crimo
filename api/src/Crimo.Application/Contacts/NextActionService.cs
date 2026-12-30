@@ -28,7 +28,7 @@ public class NextActionService(IContactRepository contacts, IJobQueue jobs, Time
         contacts.Add(action);
         FollowUpJob.Schedule(jobs, action);
 
-        return await SaveAsync(brokerId, action, "Created", cancellationToken);
+        return await SaveAsync(brokerId, action, AuditAction.Created, cancellationToken);
     }
 
     public async Task<SaveNextActionResult> UpdateAsync(
@@ -70,7 +70,7 @@ public class NextActionService(IContactRepository contacts, IJobQueue jobs, Time
             FollowUpJob.Schedule(jobs, action);
         }
 
-        return await SaveAsync(brokerId, action, "Updated", cancellationToken);
+        return await SaveAsync(brokerId, action, AuditAction.Updated, cancellationToken);
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public class NextActionService(IContactRepository contacts, IJobQueue jobs, Time
         {
             BrokerId = contact.BrokerId,
             Actor = AuditActor.Ai,
-            Action = current is null ? "Created" : "Updated",
+            Action = current is null ? AuditAction.Created : AuditAction.Updated,
             Entity = nameof(NextAction),
             EntityId = action.Id,
             OccurredAt = now,
@@ -108,7 +108,7 @@ public class NextActionService(IContactRepository contacts, IJobQueue jobs, Time
     }
 
     private async Task<SaveNextActionResult> SaveAsync(
-        Guid brokerId, NextAction action, string auditAction, CancellationToken cancellationToken)
+        Guid brokerId, NextAction action, AuditAction auditAction, CancellationToken cancellationToken)
     {
         contacts.Add(new AuditEntry
         {

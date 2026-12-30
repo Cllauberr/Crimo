@@ -359,7 +359,7 @@ public class PilotReportTests(CrimoApiFactory factory) : IClassFixture<CrimoApiF
     {
         BrokerId = broker.Id,
         Actor = actor,
-        Action = "Updated",
+        Action = AuditAction.Updated,
         Entity = nameof(Contact),
         EntityId = Guid.NewGuid(),
         OccurredAt = at,

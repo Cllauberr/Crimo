@@ -149,7 +149,7 @@ public sealed class BrokerConversationTests(CrimoApiFactory factory) : Conversat
         Assert.Equal(
             ["TakenOver", "ReturnedToAi"],
             await context.AuditEntries.Where(entry => entry.EntityId == first.ConversationId)
-                .OrderBy(entry => entry.OccurredAt).Select(entry => entry.Action).ToListAsync(CancellationToken));
+                .OrderBy(entry => entry.OccurredAt).Select(entry => entry.Action.ToString()).ToListAsync(CancellationToken));
     }
 
     [Fact]

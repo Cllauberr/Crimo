@@ -100,7 +100,7 @@ public class ReactivationBatchService(
         {
             BrokerId = brokerId,
             Actor = AuditActor.Broker,
-            Action = "BatchStarted",
+            Action = AuditAction.BatchStarted,
             Entity = nameof(ReactivationBatch),
             EntityId = batch.Id,
             OccurredAt = now,
