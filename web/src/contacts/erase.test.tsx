@@ -18,6 +18,9 @@ const maria: Contact = {
   lastMessageAt: null,
 }
 
+/** As horas que o React Query anota: como números, poderiam conter um trecho do telefone. */
+const timestamps = ['dataUpdatedAt', 'errorUpdatedAt', 'submittedAt']
+
 const erased = () => new Response(null, { status: 204 })
 
 async function openContact(
@@ -39,18 +42,21 @@ async function openContact(
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Excluir dados do cliente' }))
   const erasures = () => app.requests.filter((item) => item.method === 'DELETE')
-  /** Tudo o que o React Query guarda: o que foi lido e o que foi salvo. */
+  /** Tudo o que o React Query guarda, menos as horas: o que foi lido e o que foi salvo. */
   const memory = () =>
-    JSON.stringify([
-      app.queryClient
-        .getQueryCache()
-        .getAll()
-        .map((query) => [query.queryKey, query.state]),
-      app.queryClient
-        .getMutationCache()
-        .getAll()
-        .map((mutation) => mutation.state),
-    ])
+    JSON.stringify(
+      [
+        app.queryClient
+          .getQueryCache()
+          .getAll()
+          .map((query) => [query.queryKey, query.state]),
+        app.queryClient
+          .getMutationCache()
+          .getAll()
+          .map((mutation) => mutation.state),
+      ],
+      (key, value: unknown) => (timestamps.includes(key) ? undefined : value),
+    )
   return { ...app, erasures, memory }
 }
 
