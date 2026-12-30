@@ -31,8 +31,9 @@ public class AuditEntryTableTests
 
         Assert.Equal(
             [
-                "BatchStarted", "Confirmed", "ConsentRegistered", "Created", "Erased", "Imported", "PasswordChanged",
-                "ReturnedToAi", "StageChanged", "TakenOver", "TurnedOff", "TurnedOn", "Updated",
+                "BatchStarted", "Confirmed", "ConsentRegistered", "Created", "Erased", "Imported", "LoggedIn",
+                "LoggedOut", "LoginBlocked", "LoginRefused", "PasswordChanged", "ReturnedToAi", "StageChanged",
+                "TakenOver", "TurnedOff", "TurnedOn", "Updated",
             ],
             stored.Order(StringComparer.Ordinal));
     }

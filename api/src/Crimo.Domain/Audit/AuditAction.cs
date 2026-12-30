@@ -13,6 +13,12 @@ public enum AuditAction
     TurnedOff,
     BatchStarted,
     PasswordChanged,
+    LoggedIn,
+    LoginRefused,
+
+    /// <summary>A senha errada que atingiu o limite. Ela não gera também um <see cref="LoginRefused"/>.</summary>
+    LoginBlocked,
+    LoggedOut,
     StageChanged,
     ReturnedToAi,
     TakenOver,
