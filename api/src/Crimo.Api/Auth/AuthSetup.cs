@@ -32,6 +32,7 @@ public static class AuthSetup
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddEntityFrameworkStores<CrimoDbContext>()
+            .AddPasswordValidator<PredictablePasswordValidator>()
             .AddSignInManager();
 
         // O padrão são 100 mil, abaixo do que a OWASP recomenda para PBKDF2-HMAC-SHA512.

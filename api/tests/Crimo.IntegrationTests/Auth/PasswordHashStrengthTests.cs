@@ -56,6 +56,24 @@ public class PasswordHashStrengthTests(CrimoApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, await GetSessionStatusAsync(second));
     }
 
+    /// <summary>A regra contra senha previsível vale só para senha nova: quem já tem uma não pode ficar de fora.</summary>
+    [Theory]
+    [InlineData("123456789012")]
+    [InlineData("curta")]
+    public async Task Password_that_would_be_refused_today_still_logs_in_and_gets_the_new_hash(string password)
+    {
+        var broker = await TestBroker.CreateAsync(factory.Services) with { Password = password };
+        await SaveOldHashAsync(broker.Email, broker.Password);
+        using var first = factory.CreateClient();
+        using var second = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(first, broker));
+
+        Assert.Equal(CurrentIterations, await ReadIterationsAsync(broker.Email));
+        Assert.Equal(HttpStatusCode.OK, await GetSessionStatusAsync(first));
+        Assert.Equal(HttpStatusCode.OK, await LoginAsync(second, broker));
+    }
+
     [Fact]
     public async Task Wrong_password_keeps_the_old_hash_and_the_right_one_still_opens()
     {
