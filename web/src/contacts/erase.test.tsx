@@ -76,7 +76,7 @@ test('só exclui depois da confirmação, e volta para a lista com o aviso', asy
 
   const notice = await screen.findByText('Os dados do cliente foram excluídos.')
   expect(notice).toBeVisible()
-  expect(notice).toHaveFocus()
+  await waitFor(() => expect(notice).toHaveFocus())
   expect((await axe.run(document.querySelector('main')!)).violations).toEqual([])
   expect(screen.getByTestId('address')).toHaveTextContent(/^\/clientes$/)
   expect(erasures()).toHaveLength(1)
@@ -258,7 +258,7 @@ test('se falhar, a tela diz e deixa tentar de novo', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('Sem conexão')
-  expect(alert).toHaveFocus()
+  await waitFor(() => expect(alert).toHaveFocus())
 
   isOffline = false
   await userEvent.click(screen.getByRole('button', { name: 'Excluir de vez' }))
