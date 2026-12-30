@@ -42,6 +42,8 @@ public class SensitiveNumbersTests
     [InlineData("12.345.678-9", "[documento]")]
     [InlineData("cpf 123.456.789,00", "cpf [documento],00")]
     [InlineData("cpf 123.456.78900", "cpf [documento]")]
+    [InlineData("cpf e cartão: 12345678900", "cpf e cartão: [documento]")]
+    [InlineData("o cpf que mandei no zap: 12345678900", "o cpf que mandei no zap: [documento]")]
     public void Mistyped_or_other_documents_are_hidden(string text, string expected) =>
         Assert.Equal(expected, SensitiveNumbers.Mask(text));
 
@@ -67,6 +69,19 @@ public class SensitiveNumbersTests
     [InlineData("conta 88912345678", "conta [conta]")]
     [InlineData("bradesco 1234-5 / 98765-4", "bradesco [conta] / [conta]")]
     [InlineData("conta onde recebo: 12345-6", "conta onde recebo: [conta]")]
+    [InlineData("o salário caiu na conta 98765-4", "o salário caiu na conta [conta]")]
+    [InlineData("o saldo da conta 12345-6 é 40 mil", "o saldo da conta [conta] é 40 mil")]
+    [InlineData("tenho na conta 12345-6 uns 40 mil", "tenho na conta [conta] uns 40 mil")]
+    [InlineData("juntei na minha conta 12345-6", "juntei na minha conta [conta]")]
+    [InlineData("saldo da conta 0012345678", "saldo da conta [conta]")]
+    [InlineData("saldo da conta 0012345", "saldo da conta [conta]")]
+    [InlineData("saldo da conta 12345-67", "saldo da conta [conta]")]
+    [InlineData("dados bancários no whats: 0012345", "dados bancários no whats: [conta]")]
+    [InlineData("tenho guardado na poupança 12345678-9", "tenho guardado na poupança [conta]")]
+    [InlineData("conta salário 123456", "conta salário [conta]")]
+    [InlineData("a conta que mandei no whats é 12345-6", "a conta que mandei no whats é [conta]")]
+    [InlineData("conta do cartão 12345-6", "conta do cartão [conta]")]
+    [InlineData("meus dados bancários: 1234567", "meus dados bancários: [conta]")]
     public void Accounts_are_hidden(string text, string expected) => Assert.Equal(expected, SensitiveNumbers.Mask(text));
 
     [Theory]
@@ -76,6 +91,12 @@ public class SensitiveNumbersTests
     [InlineData("tenho R$ 45550 na conta, e na conta dela 45550,90")]
     [InlineData("na conta tem 45550 reais")]
     [InlineData("tenho na conta 45550 e o saldo da conta dela é 1250")]
+    [InlineData("saldo da conta 45550")]
+    [InlineData("caiu na conta salário 45550")]
+    [InlineData("conta em dia, me liga, posso dar 45550")]
+    [InlineData("por conta própria faturo 12350 por mês")]
+    [InlineData("por conta disso ficou em 187350")]
+    [InlineData("fazendo as contas dá 187350")]
     [InlineData("a caixa aprova 45550?")]
     [InlineData("ganho 2500 2600 2700 2800")]
     [InlineData("trabalho por conta propria, tiro uns 3 mil, às vezes 3527")]
@@ -102,6 +123,9 @@ public class SensitiveNumbersTests
 
     [Theory]
     [InlineData("12345-6", "minha conta é", "[conta]")]
+    [InlineData("98765-4", "o salário caiu na conta", "[conta]")]
+    [InlineData("12345-6", "minha conta é\nte chamo no whats", "[conta]")]
+    [InlineData("45550", "o salário caiu na conta", "45550")]
     [InlineData("12345678900", "vou mandar o cpf\nAguarde o corretor.", "[documento]")]
     [InlineData("45500", "não envie dados de conta por aqui", "45500")]
     [InlineData("88999990001", "não envie dados de conta por aqui", "88999990001")]

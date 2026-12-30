@@ -38,6 +38,7 @@ public static partial class SensitiveNumbers
         Card,
         Account,
         Bank,
+        Balance,
         Amount,
         Other,
     }
@@ -120,38 +121,47 @@ public static partial class SensitiveNumbers
     {
         var length = DigitsOf(match.Value).Length;
         var hasCheckDigit = NumberWithCheckDigit().IsMatch(match.Value);
-        var isLong = hasCheckDigit || length > AmountMaxDigits;
+        var canBeAmount = !hasCheckDigit && length <= AmountMaxDigits && match.Value[0] != '0';
+        var isPhone = IsPhone(match.Value);
         var after = After(match, text);
 
         if ((!hasCheckDigit && length <= 4)
             || DateOrPostalCode().IsMatch(match.Value)
-            || (!isLong && (RoundAmount().IsMatch(match.Value) || AmountUnit().IsMatch(after))))
+            || (canBeAmount && (RoundAmount().IsMatch(match.Value) || AmountUnit().IsMatch(after))))
         {
             return null;
         }
 
         var topic = TopicsIn(text[Math.Max(0, match.Index - CharactersBefore)..match.Index]).LastOrDefault();
 
-        if (topic is null && !IsPhone(match.Value))
+        if (topic is null && !isPhone)
         {
-            topic = (isLong ? TopicsIn(after).FirstOrDefault() : null)
+            topic = (canBeAmount ? null : TopicsIn(after).FirstOrDefault())
                 ?? TopicsIn(earlierText[Math.Max(0, earlierText.Length - CharactersOfEarlierText)..]).LastOrDefault();
         }
 
         return topic switch
         {
             Topic.Document => Document,
-            Topic.Account or Topic.Bank => Account,
-            Topic.Card when length >= 12 => Card,
+            Topic.Account or Topic.Bank or Topic.Balance => Account,
+            Topic.Card => Card,
             _ => null,
         };
 
-        // Um valor não tem tantos dígitos nem hífen, então falar de renda não livra um número assim. E o nome do banco
-        // também aparece ao lado de valores: sozinho, só indica uma conta quando há dígito verificador.
+        // Um assunto que não combina com o número não pode encobrir outro que combina: em "o saldo da conta 12345-6",
+        // o número é da conta, e não o saldo.
         IEnumerable<Topic?> TopicsIn(string excerpt) =>
             TopicWord().Matches(excerpt)
                 .Select(word => (Topic?)Enum.GetValues<Topic>().First(name => word.Groups[name.ToString()].Success))
-                .Where(name => !(isLong && name == Topic.Amount) && (hasCheckDigit || name != Topic.Bank));
+                .Select(name => name == Topic.Balance && canBeAmount ? Topic.Amount : name)
+                .Where(name => name switch
+                {
+                    Topic.Card => length >= 12,
+                    Topic.Bank => hasCheckDigit,
+                    Topic.Amount => canBeAmount,
+                    Topic.Other => !hasCheckDigit && (canBeAmount || isPhone || length == 8),
+                    _ => true,
+                });
     }
 
     private static bool IsPhone(string number) =>
@@ -209,7 +219,7 @@ public static partial class SensitiveNumbers
         RegexOptions.None, TimeoutMs)]
     private static partial Regex AnyNumber();
 
-    [GeneratedRegex($@"\A[0-9.\s]{{3,}}(?:[{Hyphen}][0-9]|[{Mark}]?[xX])\z", RegexOptions.None, TimeoutMs)]
+    [GeneratedRegex($@"\A(?:[0-9.\s]{{3,}}(?:[{Hyphen}][0-9]|[{Mark}]?[xX])|[0-9.\s]{{5,}}[{Hyphen}][0-9]{{2}})\z", RegexOptions.None, TimeoutMs)]
     private static partial Regex NumberWithCheckDigit();
 
     [GeneratedRegex(
@@ -229,10 +239,10 @@ public static partial class SensitiveNumbers
     private static partial Regex PhoneWithoutAreaCode();
 
     [GeneratedRegex(
-        @"\b(?:(?<Amount>(?:saldo|tenho|tem|tinha|caiu|guardei|guardado|juntei)\s(?:da|na|em)\s(?:minha\s)?(?:conta|poupan[cç]a))"
+        @"\b(?:(?<Balance>(?:saldo|tenho|tem|tinha|caiu|guardei|guardado|juntei)\s(?:da|na|em)\s(?:minha\s)?(?:conta|poupan[cç]a))"
         + @"|(?<Document>cpf|cnpj|rg|cnh|pis|nis|identidade|documentos?|t[ií]tulo de eleitor)"
         + @"|(?<Card>cart[aã]o|cart[oõ]es)"
-        + @"|(?<Account>contas?|c/c|cc|poupan[cç]a|ag[eê]ncia|ag)"
+        + @"|(?<Account>(?<!\b(?:fa[cç]o|fiz|fazer|fazendo)\s(?:as\s)?|\bpor\s(?=conta\s(?:pr[oó]pria|disso|disto)\b))contas?(?:\ssal[aá]rio)?|dados\sbanc[aá]rios|c/c|cc|poupan[cç]a|ag[eê]ncia|ag)"
         + @"|(?<Bank>banco|bradesco|ita[uú]|nubank|santander|caixa|inter|bb)"
         + @"|(?<Amount>renda|ganh\w{1,5}|entrada|valor|valores|pre[cç]o|sal[aá]rio|parcelas?|saldo|fgts|tenho|tiro|recebo|custa|pago|paguei|caiu)"
         + @"|(?<Other>tel|telefone|fone|cel|celular|zap|whats|whatsapp|lig[aou]\w{0,3}|cham[ae]\w{0,3}|cep|nasc\w{0,8}|protocolo))\b",
