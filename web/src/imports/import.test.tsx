@@ -243,23 +243,57 @@ test('dois toques no mesmo instante importam uma vez só, e não dá para voltar
   expect(imports()).toHaveLength(1)
 })
 
-test('depois de importar, a lista de clientes é pedida de novo', async () => {
+test('depois de importar, Clientes, a retomada e Hoje esperam a resposta nova', async () => {
   let items: object[] = []
-  const app = openApp('/clientes', {
+  let deliver!: () => void
+  // Depois da importação, nada responde até a entrega: a tela só tem o que ficou na memória.
+  let delivery = Promise.resolve()
+  const afterDelivery = (body: () => object) => async () => {
+    await delivery
+    return Response.json(body())
+  }
+  const app = openApp('/hoje', {
     'GET /api/auth/me': loggedIn,
-    'GET /api/contacts': () => Response.json({ items, nextCursor: null }),
+    'GET /api/day': afterDelivery(() => ({ date: '2027-03-11', handoffs: [], actions: [] })),
+    'GET /api/contacts': afterDelivery(() => ({ items, nextCursor: null })),
+    'GET /api/reactivation/candidates': afterDelivery(() => ({ items: [], nextCursor: null })),
+    'GET /api/reactivation/batches/latest': () => new Response(null, { status: 204 }),
+    'GET /api/reactivation/template': () => Response.json({ body: 'Olá!' }),
     [route]: () => {
       items = [{ id: 'a', name: 'Maria', phone: '+5588999990001', stage: 'New' }]
+      delivery = new Promise((resolve) => (deliver = resolve))
       return answer(1)
     },
   })
-  await screen.findByText('Você ainda não cadastrou clientes.')
-  await userEvent.click(screen.getByRole('link', { name: 'Importar clientes' }))
+  const open = (name: string) => userEvent.click(screen.getByRole('link', { name }))
+  const expectOnlyLoading = (old: string) => {
+    expect(screen.queryByText(old)).not.toBeInTheDocument()
+    expect(screen.getByText('Carregando…')).toBeVisible()
+  }
+  const [emptyDay, noContacts, noCandidates] = [
+    'Nada atrasado e nada para hoje.',
+    'Você ainda não cadastrou clientes.',
+    'Nenhum cliente antigo para retomar agora.',
+  ]
+  await screen.findByText(emptyDay)
+  await open('Clientes')
+  await screen.findByText(noContacts)
+  await open('Retomar clientes antigos')
+  await screen.findByText(noCandidates)
+  await open('Voltar para clientes')
+  await open('Importar clientes')
   await check('Maria;88999990001')
   await userEvent.click(button('Importar 1 cliente'))
   await userEvent.click(await screen.findByRole('link', { name: 'Ver clientes' }))
 
-  expect(screen.queryByText('Você ainda não cadastrou clientes.')).not.toBeInTheDocument()
+  expectOnlyLoading(noContacts)
+  await open('Retomar clientes antigos')
+  expectOnlyLoading(noCandidates)
+  await open('Hoje')
+  expectOnlyLoading(emptyDay)
+
+  await open('Clientes')
+  deliver()
   expect(await screen.findByText('Maria')).toBeVisible()
   // O que foi enviado também tem dados dos clientes, e não fica guardado.
   await waitFor(() => expect(app.queryClient.getMutationCache().getAll()).toEqual([]))
