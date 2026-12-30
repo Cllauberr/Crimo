@@ -4,9 +4,11 @@ import type { components } from '../api/schema'
 
 export type PilotReport = components['schemas']['PilotReport']
 
+const pilotReportKey = ['pilot-report']
+
 export function usePilotReport() {
   return useQuery({
-    queryKey: ['pilot-report'],
+    queryKey: pilotReportKey,
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET('/api/reports/pilot', { signal })
       if (!data) throw new ApiError(error, response.status)

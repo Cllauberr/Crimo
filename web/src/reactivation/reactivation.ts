@@ -6,7 +6,7 @@ import { refreshInterval } from '../ui/refresh'
 export type Candidate = components['schemas']['Candidate']
 export type Batch = components['schemas']['Batch']
 
-const reactivationKey = ['reactivation']
+export const reactivationKey = ['reactivation']
 
 /** O mesmo limite da API: lotes pequenos protegem o número do corretor. */
 export const maxBatchSize = 20

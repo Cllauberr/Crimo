@@ -11,16 +11,21 @@ export type FaqInput = Schemas['FaqInput']
 
 type ApiResult<Data> = { data?: Data; error?: unknown; response: Response }
 
+const propertiesKey = ['properties']
+const propertyListKey = [...propertiesKey, 'list']
+const faqsKey = ['faqs']
+const faqListKey = [...faqsKey, 'list']
+
 export function useProperties() {
-  return useQuery({ queryKey: ['properties', 'list'], queryFn: fetchProperties })
+  return useQuery({ queryKey: propertyListKey, queryFn: fetchProperties })
 }
 
 export function usePropertyForEdit(propertyId: string | undefined) {
-  return useItemForEdit('properties', fetchProperties, propertyId)
+  return useItemForEdit(propertiesKey, fetchProperties, propertyId)
 }
 
 export function useSaveProperty(propertyId: string | undefined) {
-  return useSave('properties', (body: PropertyInput) =>
+  return useSave(propertyListKey, (body: PropertyInput) =>
     propertyId
       ? api.PUT('/api/properties/{propertyId}', { params: { path: { propertyId } }, body })
       : api.POST('/api/properties', { body }),
@@ -28,15 +33,15 @@ export function useSaveProperty(propertyId: string | undefined) {
 }
 
 export function useFaqs() {
-  return useQuery({ queryKey: ['faqs', 'list'], queryFn: fetchFaqs })
+  return useQuery({ queryKey: faqListKey, queryFn: fetchFaqs })
 }
 
 export function useFaqForEdit(faqId: string | undefined) {
-  return useItemForEdit('faqs', fetchFaqs, faqId)
+  return useItemForEdit(faqsKey, fetchFaqs, faqId)
 }
 
 export function useSaveFaq(faqId: string | undefined) {
-  return useSave('faqs', (body: FaqInput) =>
+  return useSave(faqListKey, (body: FaqInput) =>
     faqId
       ? api.PUT('/api/faqs/{faqId}', { params: { path: { faqId } }, body })
       : api.POST('/api/faqs', { body }),
@@ -53,12 +58,12 @@ async function fetchFaqs({ signal }: { signal: AbortSignal }) {
 
 /** O formulário parte sempre do cadastro atual, e nada o troca durante a digitação. */
 function useItemForEdit<Item extends { id: string }>(
-  kind: string,
+  itemsKey: string[],
   fetchItems: (context: { signal: AbortSignal }) => Promise<Item[]>,
   id: string | undefined,
 ) {
   return useQuery({
-    queryKey: [kind, 'edit', id],
+    queryKey: [...itemsKey, 'edit', id],
     queryFn: async (context) => {
       const item = (await fetchItems(context)).find((candidate) => candidate.id === id)
       if (!item) throw new ApiError({ title: 'Não encontrado.' }, 404)
@@ -70,13 +75,13 @@ function useItemForEdit<Item extends { id: string }>(
   })
 }
 
-function useSave<Body, Saved>(kind: string, send: (body: Body) => Promise<ApiResult<Saved>>) {
+function useSave<Body, Saved>(listKey: string[], send: (body: Body) => Promise<ApiResult<Saved>>) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: async (body: Body) => dataOf(await send(body)),
     // Sem isto, a lista mostraria o valor antigo até a resposta chegar.
-    onSuccess: () => void queryClient.resetQueries({ queryKey: [kind, 'list'] }),
+    onSuccess: () => void queryClient.resetQueries({ queryKey: listKey }),
   })
 }
 
