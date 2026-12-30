@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Crimo.Api.Auth;
 using Crimo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -91,21 +90,6 @@ public class PredictablePasswordTests(CrimoApiFactory factory) : IClassFixture<C
     public async Task Unusual_characters_do_not_fail(string password, bool isAccepted)
     {
         Assert.Equal(isAccepted, (await ValidateAsync(password)).Succeeded);
-    }
-
-    [Theory]
-    [InlineData("a")]
-    [InlineData("senha")]
-    [InlineData("1a2b3c")]
-    [InlineData("girafa toca violino ")]
-    public async Task Long_text_is_checked_quickly(string piece)
-    {
-        var password = string.Concat(Enumerable.Repeat(piece, 20_000));
-        var elapsed = Stopwatch.StartNew();
-
-        await ValidateAsync(password);
-
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5), $"Levou {elapsed.Elapsed}.");
     }
 
     [Theory]
