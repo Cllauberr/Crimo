@@ -5,7 +5,6 @@ using Crimo.Api.Auth;
 using Crimo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -180,9 +179,7 @@ public class PasswordHashStrengthTests(CrimoApiFactory factory) : IClassFixture<
     }
 
     private WebApplicationFactory<Program> PauseAfterFirstChecks(int checks, Action pause) =>
-        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<IPasswordHasher<Broker>>(provider => new PausingPasswordHasher(
-                provider.GetRequiredService<IOptions<PasswordHasherOptions>>(), checks, pause))));
+        PausingPasswordHasher.PauseAfterFirstChecks(factory, checks, pause);
 
     private async Task BlockAsync(string email)
     {
@@ -230,23 +227,5 @@ public class PasswordHashStrengthTests(CrimoApiFactory factory) : IClassFixture<
     {
         using var response = await client.GetAsync("/api/auth/me", CancellationToken);
         return response.StatusCode;
-    }
-
-    private sealed class PausingPasswordHasher(IOptions<PasswordHasherOptions> options, int checks, Action pause)
-        : PasswordHasher<Broker>(options)
-    {
-        private int _checks;
-
-        public override PasswordVerificationResult VerifyHashedPassword(Broker user, string hashedPassword, string providedPassword)
-        {
-            var result = base.VerifyHashedPassword(user, hashedPassword, providedPassword);
-
-            if (Interlocked.Increment(ref _checks) <= checks)
-            {
-                pause();
-            }
-
-            return result;
-        }
     }
 }

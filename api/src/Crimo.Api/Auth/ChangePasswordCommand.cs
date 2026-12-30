@@ -85,16 +85,8 @@ public static class ChangePasswordCommand
         // Os erros contados eram contra a senha antiga, e quem a esqueceu costuma chegar aqui bloqueado.
         broker.AccessFailedCount = 0;
         broker.LockoutEnd = null;
-        context.AuditEntries.Add(new AuditEntry
-        {
-            BrokerId = brokerId,
-            // O terminal não sabe quem digitou, e como corretor a troca contaria como dia de uso nos indicadores.
-            Actor = AuditActor.System,
-            Action = AuditAction.PasswordChanged,
-            Entity = nameof(Broker),
-            EntityId = brokerId,
-            OccurredAt = services.GetRequiredService<TimeProvider>().GetUtcNow(),
-        });
+        context.AuditEntries.Add(
+            AccessRecord.Create(brokerId, AuditAction.PasswordChanged, services.GetRequiredService<TimeProvider>()));
 
         // Os dois trocam também o carimbo de segurança, que cada sessão leva no cookie.
         return (await users.RemovePasswordAsync(broker)).Succeeded

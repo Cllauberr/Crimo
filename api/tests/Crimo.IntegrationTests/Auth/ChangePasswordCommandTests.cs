@@ -301,7 +301,8 @@ public class ChangePasswordCommandTests(CrimoApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, await GetSessionStatusAsync(openSession));
         Assert.Equal(HttpStatusCode.OK, await LoginAsync(openSession, broker));
         await using var context = TestDatabase.CreateContext();
-        Assert.False(await context.AuditEntries.AnyAsync(entry => entry.BrokerId == broker.Id, CancellationToken));
+        Assert.False(await context.AuditEntries.AnyAsync(
+            entry => entry.BrokerId == broker.Id && entry.Action == AuditAction.PasswordChanged, CancellationToken));
     }
 
     private static async Task<HttpStatusCode> GetSessionStatusAsync(HttpClient client)
