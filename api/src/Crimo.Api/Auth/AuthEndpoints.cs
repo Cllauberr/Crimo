@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace Crimo.Api.Auth;
 
@@ -24,6 +25,9 @@ public record SessionResponse(Guid BrokerId, string Name, string CsrfToken);
 
 public static class AuthEndpoints
 {
+    /// <summary>Uma por senha errada que pode atrapalhar a gravação antes do bloqueio, e mais uma.</summary>
+    private const int MaxPasswordChecks = 6;
+
     public static void MapAuthEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/auth");
@@ -70,16 +74,17 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Na entrada certa com hash antigo, o Identity troca o hash e o carimbo de segurança, mas não avisa quando outra
-    /// gravação no corretor o impede de salvar. A sessão nasceria com um carimbo que o banco não tem e cairia em seguida;
-    /// por isso a senha é conferida de novo contra o que ficou gravado.
+    /// Na entrada certa com hash antigo, o Identity troca o hash e o carimbo de segurança, mas não avisa quando não consegue
+    /// salvar. O corretor é relido para a sessão nascer com o carimbo do banco. Se outra gravação chegou antes, ela pode ter
+    /// trocado a senha ou bloqueado o acesso, e a senha é conferida de novo; se o Identity recusou o cadastro, o hash antigo fica.
     /// </summary>
     private static async Task<SignInResult> CheckPasswordAsync(
         SignInManager<Broker> signIn, CrimoDbContext database, Broker broker, string password)
     {
-        while (true)
+        for (var attempt = 0; attempt < MaxPasswordChecks; attempt++)
         {
             var previousHash = broker.PasswordHash;
+            var previousVersion = broker.ConcurrencyStamp;
             var result = await signIn.CheckPasswordSignInAsync(broker, password, lockoutOnFailure: true);
 
             if (broker.PasswordHash == previousHash)
@@ -88,13 +93,21 @@ public static class AuthEndpoints
             }
 
             var newStamp = broker.SecurityStamp;
-            await database.Entry(broker).ReloadAsync();
+            var entry = database.Entry(broker);
+            await entry.ReloadAsync();
 
-            if (broker.SecurityStamp == newStamp)
+            if (entry.State == EntityState.Detached)
+            {
+                return SignInResult.Failed;
+            }
+
+            if (broker.SecurityStamp == newStamp || broker.ConcurrencyStamp == previousVersion)
             {
                 return result;
             }
         }
+
+        return SignInResult.Failed;
     }
 
     private static async Task<NoContent> LogoutAsync(HttpContext context)
