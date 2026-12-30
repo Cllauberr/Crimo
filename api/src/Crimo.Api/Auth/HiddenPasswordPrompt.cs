@@ -1,3 +1,4 @@
+using Crimo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
@@ -6,10 +7,16 @@ namespace Crimo.Api.Auth;
 /// <summary>Pede uma senha nova duas vezes no terminal, sem mostrá-la.</summary>
 public static class HiddenPasswordPrompt
 {
+    /// <param name="broker">De quem é a senha, para ela não ser o nome nem o e-mail.</param>
     /// <param name="readPassword">Lê uma linha sem mostrar o que foi digitado.</param>
     /// <returns>A senha, ou o motivo de ela não servir.</returns>
     public static async Task<(string Password, string? Refusal)> AskTwiceAsync(
-        IServiceProvider services, string label, string cancelled, Func<string> readPassword, TextWriter output)
+        IServiceProvider services,
+        Broker broker,
+        string label,
+        string cancelled,
+        Func<string> readPassword,
+        TextWriter output)
     {
         var minLength = services.GetRequiredService<IOptions<IdentityOptions>>().Value.Password.RequiredLength;
         await output.WriteAsync($"{label} ({minLength} caracteres ou mais, não aparece na tela): ");
@@ -20,10 +27,9 @@ public static class HiddenPasswordPrompt
             return (string.Empty, cancelled);
         }
 
-        if (string.IsNullOrWhiteSpace(password) || password.Length < minLength || password.Length > LoginRequest.MaxLength)
+        if (await NewPasswordRules.FindRefusalAsync(services, broker, password) is { } refusal)
         {
-            return (string.Empty,
-                $"A senha precisa ter de {minLength} a {LoginRequest.MaxLength} caracteres, e não só espaços.");
+            return (string.Empty, refusal);
         }
 
         await output.WriteAsync($"Repita a {label.ToLowerInvariant()}: ");

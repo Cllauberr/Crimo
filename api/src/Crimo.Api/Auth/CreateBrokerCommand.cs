@@ -34,9 +34,11 @@ public static class CreateBrokerCommand
             return 1;
         }
 
+        var broker = new Broker { Name = name, Email = email, UserName = email };
         var (password, refusal) = readPassword is null
-            ? await ReadVisiblePasswordAsync(input, output)
-            : await HiddenPasswordPrompt.AskTwiceAsync(services, "Senha", "Cadastro cancelado.", readPassword, output);
+            ? await ReadVisiblePasswordAsync(services, broker, input, output)
+            : await HiddenPasswordPrompt.AskTwiceAsync(
+                services, broker, "Senha", "Cadastro cancelado.", readPassword, output);
 
         if (refusal is not null)
         {
@@ -50,7 +52,7 @@ public static class CreateBrokerCommand
 
         try
         {
-            result = await users.CreateAsync(new Broker { Name = name, Email = email, UserName = email }, password);
+            result = await users.CreateAsync(broker, password);
         }
         catch (Exception exception) when (DatabaseErrors.IsDatabaseError(exception))
         {
@@ -69,12 +71,11 @@ public static class CreateBrokerCommand
         return result.Succeeded ? 0 : 1;
     }
 
-    private static async Task<(string Password, string? Refusal)> ReadVisiblePasswordAsync(TextReader input, TextWriter output)
+    private static async Task<(string Password, string? Refusal)> ReadVisiblePasswordAsync(
+        IServiceProvider services, Broker broker, TextReader input, TextWriter output)
     {
         var password = await AskAsync("Senha (12 caracteres ou mais, aparece na tela): ", input, output);
-        return (password, password.Length > LoginRequest.MaxLength
-            ? $"A senha pode ter até {LoginRequest.MaxLength} caracteres."
-            : null);
+        return (password, await NewPasswordRules.FindRefusalAsync(services, broker, password));
     }
 
     private static async Task<string> AskAsync(string question, TextReader input, TextWriter output)

@@ -27,13 +27,13 @@ public static class ChangePasswordCommand
             await output.WriteAsync("E-mail do corretor: ");
             var email = (await input.ReadLineAsync() ?? string.Empty).Trim();
 
-            if (await FindBrokerIdAsync(services, email) is not { } brokerId)
+            if (await FindBrokerAsync(services, email) is not { } broker)
             {
                 return await FailAsync(output, $"Corretor não encontrado. {NotChanged}");
             }
 
             var (password, refusal) = await HiddenPasswordPrompt.AskTwiceAsync(
-                services, "Senha nova", "Troca cancelada.", readPassword, output);
+                services, broker, "Senha nova", "Troca cancelada.", readPassword, output);
 
             if (refusal is not null)
             {
@@ -44,7 +44,7 @@ public static class ChangePasswordCommand
             var context = scope.ServiceProvider.GetRequiredService<CrimoDbContext>();
             await using var transaction = await context.Database.BeginTransactionAsync();
 
-            if (!await ChangeAsync(scope.ServiceProvider, context, brokerId, password))
+            if (!await ChangeAsync(scope.ServiceProvider, context, broker.Id, password))
             {
                 return await FailAsync(output, $"Não foi possível trocar a senha. {NotChanged}");
             }
@@ -64,10 +64,10 @@ public static class ChangePasswordCommand
         return 0;
     }
 
-    private static async Task<Guid?> FindBrokerIdAsync(IServiceProvider services, string email)
+    private static async Task<Broker?> FindBrokerAsync(IServiceProvider services, string email)
     {
         await using var scope = services.CreateAsyncScope();
-        return (await scope.ServiceProvider.GetRequiredService<UserManager<Broker>>().FindByEmailAsync(email))?.Id;
+        return await scope.ServiceProvider.GetRequiredService<UserManager<Broker>>().FindByEmailAsync(email);
     }
 
     private static async Task<bool> ChangeAsync(
