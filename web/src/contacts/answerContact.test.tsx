@@ -83,7 +83,7 @@ test('responder envia o texto, assume a conversa e limpa o campo', async () => {
   expect(await screen.findByText(/Você responde este cliente/)).toBeVisible()
   expect(await bodyOf(requests, 'POST')).toEqual({ body: 'Oi!\nTudo bem?' })
   expect(await screen.findByText(/Enviando/, { selector: 'span' })).toBeVisible()
-  expect(field()).toHaveValue('')
+  await waitFor(() => expect(field()).toHaveValue(''))
   expect(field()).toHaveFocus()
   expect(field()).not.toHaveAccessibleDescription()
 })
@@ -180,7 +180,7 @@ test('com a IA desligada, a ficha não diz que ela responde', async () => {
 
 test('vindo de Hoje, a ficha abre na conversa', async () => {
   await openContact(waiting, {}, '#conversa')
-  expect(screen.getByRole('heading', { name: 'Conversa' })).toHaveFocus()
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Conversa' })).toHaveFocus())
 })
 
 test('responder e assumir passam na verificação automática de acessibilidade', async () => {

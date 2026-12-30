@@ -88,7 +88,9 @@ test('confirmar é um toque só', async () => {
 
   expect(await screen.findByText('Confirmado por você')).toBeVisible()
   expect(await sent()).toEqual([[region.id, { value: 'Crateús' }]])
-  expect(screen.getByRole('heading', { name: 'O que já sabemos' })).toHaveFocus()
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { name: 'O que já sabemos' })).toHaveFocus(),
+  )
 })
 
 test('na divergência, o corretor escolhe qual dos dois vale', async () => {

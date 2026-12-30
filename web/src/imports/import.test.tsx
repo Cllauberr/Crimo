@@ -64,7 +64,8 @@ test('mostra o que entendeu e só grava depois da confirmação', async () => {
 
   await userEvent.click(button('Importar 2 clientes'))
 
-  expect(await screen.findByRole('heading', { name: 'Resultado da importação' })).toHaveFocus()
+  const result = await screen.findByRole('heading', { name: 'Resultado da importação' })
+  await waitFor(() => expect(result).toHaveFocus())
   expect(screen.getByText('2 clientes novos entraram.')).toBeVisible()
   expect(await sent(0)).toEqual([
     { name: 'Maria Exemplo', phone: '(88) 99999-0001' },
@@ -207,7 +208,7 @@ test('sem resposta, diz que repetir é seguro e explica o resultado da repetiç�
 
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent(/Não dá para saber se a lista entrou.*não é repetido/)
-  expect(alert).toHaveFocus()
+  await waitFor(() => expect(alert).toHaveFocus())
   await expectAccessible()
 
   await userEvent.click(button('Importar 1 cliente'))
@@ -323,7 +324,8 @@ test.each([
 
   await chooseFile(content)
 
-  expect(await screen.findByRole('heading', { name: 'Confira antes de importar' })).toHaveFocus()
+  const preview = await screen.findByRole('heading', { name: 'Confira antes de importar' })
+  await waitFor(() => expect(preview).toHaveFocus())
   expect(section('Clientes').getByText('João')).toBeVisible()
   expect(section('Clientes').getByText('Linha 2 · 88999990001')).toBeVisible()
 })
