@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Crimo.Infrastructure.Identity;
 using Crimo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Antiforgery;
@@ -33,7 +34,7 @@ public static class AuthEndpoints
         var group = routes.MapGroup("/api/auth");
 
         group.MapPost("/login", LoginAsync).AllowAnonymous().RequireRateLimiting(AuthSetup.LoginRateLimit);
-        group.MapPost("/logout", (Delegate)LogoutAsync).WithMetadata(new AcceptsSessionWithoutDatabase());
+        group.MapPost("/logout", LogoutAsync).WithMetadata(new AcceptsSessionWithoutDatabase());
         group.MapGet("/me", GetSessionAsync);
     }
 
@@ -110,10 +111,38 @@ public static class AuthEndpoints
         return SignInResult.Failed;
     }
 
-    private static async Task<NoContent> LogoutAsync(HttpContext context)
+    /// <summary>Encerra a sessão em todos os aparelhos, para uma cópia do cookie não continuar valendo (ADR-0007).</summary>
+    private static async Task<NoContent> LogoutAsync(HttpContext context, UserManager<Broker> users, CrimoDbContext database)
     {
+        try
+        {
+            var stamp = context.User.FindFirstValue(users.Options.ClaimsIdentity.SecurityStampClaimType);
+            await ReplaceSecurityStampAsync(database, context.User.GetBrokerId(), stamp);
+        }
+        catch (Exception exception) when (DatabaseErrors.IsDatabaseError(exception))
+        {
+            // Sem o banco, só dá para apagar o cookie deste navegador.
+        }
+
         await context.SignOutAsync(IdentityConstants.ApplicationScheme);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// Só troca se o carimbo ainda for o da sessão que está saindo: uma sessão já encerrada não derruba as atuais.
+    /// É um comando único porque o Identity desiste, sem lançar exceção, quando outra gravação no corretor chega antes.
+    /// </summary>
+    private static Task ReplaceSecurityStampAsync(CrimoDbContext database, Guid brokerId, string? currentStamp)
+    {
+        var newStamp = Guid.NewGuid().ToString();
+        // Muda junto para uma gravação do Identity que já tinha lido o corretor não devolver o carimbo antigo.
+        var newVersion = Guid.NewGuid().ToString();
+
+        return database.Users
+            .Where(broker => broker.Id == brokerId && broker.SecurityStamp == currentStamp)
+            .ExecuteUpdateAsync(broker => broker
+                .SetProperty(item => item.SecurityStamp, newStamp)
+                .SetProperty(item => item.ConcurrencyStamp, newVersion));
     }
 
     private static async Task<Results<Ok<SessionResponse>, UnauthorizedHttpResult>> GetSessionAsync(
