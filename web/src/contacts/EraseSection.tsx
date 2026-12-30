@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { dangerButton, secondaryButton } from '../ui/styles'
 import { useEraseContact } from './contacts'
@@ -37,7 +38,7 @@ export function EraseSection({ contactId }: { contactId: string }) {
 function Confirmation({ contactId, onClose }: { contactId: string; onClose: () => void }) {
   const navigate = useNavigate()
   const erase = useEraseContact(contactId, () =>
-    navigate('/clientes', { replace: true, state: { erased: true } }),
+    navigate(paths.contacts, { replace: true, state: { erased: true } }),
   )
   const heading = useRef<HTMLHeadingElement>(null)
   const isBusy = useRef(false)

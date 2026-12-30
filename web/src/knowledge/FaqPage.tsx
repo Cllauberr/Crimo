@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router'
 import { describeError } from '../api/client'
+import { paths } from '../paths'
 import { Checkbox } from '../ui/Checkbox'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
@@ -36,13 +37,13 @@ function FaqForm({ faq }: { faq?: Faq }) {
         answer: textOf(form, 'answer'),
         isActive: form.has('isActive'),
       },
-      { onSuccess: () => navigate('/perguntas', { replace: Boolean(faq) }) },
+      { onSuccess: () => navigate(paths.faqs, { replace: Boolean(faq) }) },
     )
   }
 
   return (
     <KnowledgeForm
-      cancelTo="/perguntas"
+      cancelTo={paths.faqs}
       error={save.error}
       isSaving={save.isPending}
       onSubmit={handleSubmit}

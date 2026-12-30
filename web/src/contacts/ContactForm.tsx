@@ -1,6 +1,7 @@
 import { type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError, describeError } from '../api/client'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { primaryButton, secondaryButton } from '../ui/styles'
@@ -67,7 +68,7 @@ export function ContactForm({ contact, cancelTo, error, isSaving, onSave }: Cont
         <ErrorMessage error={error} takesFocus>
           {existingId && (
             <Link
-              to={`/clientes/${existingId}`}
+              to={paths.contact(existingId)}
               className="mt-2 inline-block font-medium underline"
             >
               Abrir esse cadastro

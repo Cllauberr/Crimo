@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
+import { conversationHash, messageHash } from '../paths'
 import { formatDateTime } from '../ui/dates'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
@@ -45,7 +46,7 @@ export function ConversationSection({ contactId, conversation }: ConversationSec
 
   // Quem vem de uma conversa transferida quer ver a conversa, e não o topo da ficha.
   useEffect(() => {
-    if (hash !== '#conversa') return
+    if (hash !== conversationHash) return
     title.current?.scrollIntoView()
     title.current?.focus({ preventScroll: true })
   }, [hash])
@@ -53,7 +54,7 @@ export function ConversationSection({ contactId, conversation }: ConversationSec
   const { data, hasNextPage, isFetching, errorUpdateCount, fetchNextPage } = list
   // "Ver mensagem", nos fatos: busca as anteriores até achar a mensagem.
   useEffect(() => {
-    if (!hash.startsWith('#mensagem-') || endedVisit.current === visit || !data) return
+    if (!hash.startsWith(messageHash('')) || endedVisit.current === visit || !data) return
     const message = document.getElementById(hash.slice(1))
     if (message) {
       // A lista se atualiza sozinha; sem isto, cada atualização voltaria para esta mensagem.
@@ -152,7 +153,7 @@ function MessageItem({
 
   return (
     <li
-      id={`mensagem-${id}`}
+      id={messageHash(id).slice(1)}
       tabIndex={-1}
       className={`max-w-[85%] rounded-lg border border-stone-200 p-3 ${isFromContact ? 'self-start bg-white' : 'self-end bg-teal-50'}`}
     >

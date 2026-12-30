@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { formatCount } from './formatCount'
 import { formatDuration } from './formatDuration'
@@ -12,7 +13,7 @@ export function PilotReportPage() {
     <main className="flex flex-col gap-6 p-4">
       <header>
         <Link
-          to="/hoje"
+          to={paths.today}
           className="inline-flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Voltar para hoje

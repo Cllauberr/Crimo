@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
+import { reactivationKey } from '../reactivation/reactivation'
+import { dayKey } from '../today/day'
 import { refreshInterval } from '../ui/refresh'
 import type { Stage } from './stages'
 
@@ -17,9 +19,18 @@ export type NextAction = Schemas['NextAction']
 export type Fact = Schemas['Fact']
 export type ContactFilter = { search?: string; stage?: Stage }
 
+/** O que aparece no lugar do nome de quem não o informou. */
+export const noName = 'Sem nome'
+
+const contactsKey = ['contacts']
+export const contactListKey = [...contactsKey, 'list']
+const contactDetailKey = [...contactsKey, 'detail']
+/** Fica aqui, e não com `useMessages`, porque `useSave` também a usa e `messages.ts` já importa este arquivo. */
+export const contactMessagesKey = [...contactsKey, 'messages']
+
 export function useContactList(filter: ContactFilter) {
   return useInfiniteQuery({
-    queryKey: ['contacts', 'list', filter],
+    queryKey: [...contactListKey, filter],
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET('/api/contacts', {
         params: { query: { ...filter, cursor: pageParam } },
@@ -37,7 +48,7 @@ export function useContactList(filter: ContactFilter) {
 
 export function useContactDetail(contactId: string) {
   return useQuery({
-    queryKey: ['contacts', 'detail', contactId],
+    queryKey: [...contactDetailKey, contactId],
     queryFn: ({ signal }) => fetchDetail(contactId, signal),
     // A IA pode parar e chamar o corretor com a ficha aberta.
     refetchInterval: refreshInterval,
@@ -47,7 +58,7 @@ export function useContactDetail(contactId: string) {
 /** O formulário parte sempre do cadastro atual, e nada o troca durante a digitação. */
 export function useContactForEdit(contactId: string) {
   return useQuery({
-    queryKey: ['contacts', 'edit', contactId],
+    queryKey: [...contactsKey, 'edit', contactId],
     queryFn: async ({ signal }) => (await fetchDetail(contactId, signal)).contact,
     gcTime: 0,
     staleTime: Infinity,
@@ -91,9 +102,9 @@ export function useEraseContact(contactId: string, onErased: () => void) {
       // O que foi salvo antes também fica guardado, com o nome, o telefone e as mensagens.
       queryClient.getMutationCache().clear()
       queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey.includes(contactId) })
-      void queryClient.resetQueries({ queryKey: ['contacts', 'list'] })
-      void queryClient.resetQueries({ queryKey: ['day'] })
-      void queryClient.resetQueries({ queryKey: ['reactivation'] })
+      void queryClient.resetQueries({ queryKey: contactListKey })
+      void queryClient.resetQueries({ queryKey: dayKey })
+      void queryClient.resetQueries({ queryKey: reactivationKey })
     },
   })
 }
@@ -144,16 +155,14 @@ export function useSave<Body, Saved>(
 ) {
   const queryClient = useQueryClient()
   const refreshMessages = () =>
-    refreshesMessages
-      ? queryClient.invalidateQueries({ queryKey: ['contacts', 'messages'] })
-      : undefined
+    refreshesMessages ? queryClient.invalidateQueries({ queryKey: contactMessagesKey }) : undefined
   const refresh = () => {
     // Sem isto, ao voltar para Hoje a ação recém-concluída apareceria até a resposta chegar.
     // Se Hoje já estiver aberta, a lista é pedida de novo.
-    void queryClient.resetQueries({ queryKey: ['day'] })
+    void queryClient.resetQueries({ queryKey: dayKey })
     return Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
-      queryClient.invalidateQueries({ queryKey: ['contacts', 'detail'] }),
+      queryClient.invalidateQueries({ queryKey: contactListKey }),
+      queryClient.invalidateQueries({ queryKey: contactDetailKey }),
       refreshMessages(),
     ])
   }

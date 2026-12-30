@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { paths } from '../paths'
+import { noName } from '../contacts/contacts'
 import { formatCount } from '../reports/formatCount'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
@@ -40,7 +42,7 @@ export function ImportPage() {
     <main className="flex flex-col gap-6 p-4">
       <header>
         <Link
-          to="/clientes"
+          to={paths.contacts}
           className="inline-flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Voltar para clientes
@@ -318,7 +320,7 @@ function DoneStep({ outcome, onStartOver }: DoneStepProps) {
             Corrigir o que não entrou
           </button>
         )}
-        <Link to="/clientes" className={failures.length > 0 ? secondaryButton : primaryButton}>
+        <Link to={paths.contacts} className={failures.length > 0 ? secondaryButton : primaryButton}>
           Ver clientes
         </Link>
         <button type="button" onClick={() => onStartOver([])} className={secondaryButton}>
@@ -365,7 +367,7 @@ function RowList({ title, rows }: { title: string; rows: ListRow[] }) {
       <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
         {rows.map(({ line, name, phone, source, problem }) => (
           <li key={line} className="px-4 py-3 wrap-anywhere">
-            <span className="block font-medium">{name || 'Sem nome'}</span>
+            <span className="block font-medium">{name || noName}</span>
             <span className="block text-sm text-stone-600">
               Linha {line} · {phone || 'Sem telefone'}
               {source && ` · Origem: ${source}`}

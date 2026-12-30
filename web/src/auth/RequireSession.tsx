@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { forgetData } from '../api/queryClient'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useSession } from './session'
 
@@ -33,7 +34,7 @@ export function RequireSession() {
   }
 
   if (!session.data) {
-    return <Navigate to="/entrar" replace state={{ from: location }} />
+    return <Navigate to={paths.login} replace state={{ from: location }} />
   }
 
   return <Outlet />

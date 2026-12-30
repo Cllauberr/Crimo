@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
+import { contactListKey } from '../contacts/contacts'
+import { reactivationKey } from '../reactivation/reactivation'
+import { dayKey } from '../today/day'
 import type { ListRow } from './parseList'
 
 type ImportResult = components['schemas']['ImportResult']
@@ -23,9 +26,9 @@ export function useImportContacts() {
     gcTime: 0,
     // Também no erro: a lista pode ter entrado sem que a resposta chegasse.
     onSettled: () => {
-      void queryClient.resetQueries({ queryKey: ['contacts', 'list'] })
-      void queryClient.resetQueries({ queryKey: ['day'] })
-      void queryClient.resetQueries({ queryKey: ['reactivation'] })
+      void queryClient.resetQueries({ queryKey: contactListKey })
+      void queryClient.resetQueries({ queryKey: dayKey })
+      void queryClient.resetQueries({ queryKey: reactivationKey })
     },
   })
 }

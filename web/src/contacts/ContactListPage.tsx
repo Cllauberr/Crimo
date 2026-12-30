@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { input, primaryButton, secondaryButton } from '../ui/styles'
-import { useContactList } from './contacts'
+import { noName, useContactList } from './contacts'
 import { formatPhone } from './formatPhone'
 import { stageLabels, stages } from './stages'
 
@@ -37,7 +38,7 @@ export function ContactListPage() {
     // A ficha sumiu com o botão que tinha o foco.
     erasedNotice.current?.focus()
     // O navegador guarda o estado do endereço, e o aviso voltaria ao recarregar ou ao voltar.
-    void navigate('/clientes', { replace: true })
+    void navigate(paths.contacts, { replace: true })
   }, [justErased, navigate])
 
   // Busca só depois de uma pausa, para não fazer um pedido a cada letra.
@@ -55,7 +56,7 @@ export function ContactListPage() {
     <main className="flex flex-col gap-4 p-4">
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Clientes</h1>
-        <Link to="/clientes/novo" className={primaryButton}>
+        <Link to={paths.newContact} className={primaryButton}>
           Novo cliente
         </Link>
       </header>
@@ -71,19 +72,19 @@ export function ContactListPage() {
       )}
       <div className="flex flex-wrap gap-x-6">
         <Link
-          to="/clientes/antigos"
+          to={paths.oldContacts}
           className="flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Retomar clientes antigos
         </Link>
         <Link
-          to="/clientes/importar"
+          to={paths.importContacts}
           className="flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Importar clientes
         </Link>
         <Link
-          to="/clientes/baixar"
+          to={paths.exportContacts}
           className="flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Baixar dados
@@ -137,13 +138,11 @@ export function ContactListPage() {
           {contacts.map((contact) => (
             <li key={contact.id}>
               <Link
-                to={`/clientes/${contact.id}`}
+                to={paths.contact(contact.id)}
                 className="flex min-h-16 items-center justify-between gap-3 px-4 py-3"
               >
                 <span className="min-w-0">
-                  <span className="block font-medium wrap-anywhere">
-                    {contact.name ?? 'Sem nome'}
-                  </span>
+                  <span className="block font-medium wrap-anywhere">{contact.name ?? noName}</span>
                   <span className="block text-sm text-stone-600">{formatPhone(contact.phone)}</span>
                 </span>
                 <span className="shrink-0 text-sm text-stone-700">

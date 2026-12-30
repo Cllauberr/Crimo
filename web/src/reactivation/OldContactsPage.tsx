@@ -1,5 +1,7 @@
 import { Link } from 'react-router'
+import { noName } from '../contacts/contacts'
 import { formatPhone } from '../contacts/formatPhone'
+import { paths } from '../paths'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { secondaryButton } from '../ui/styles'
 import { BatchForm } from './BatchForm'
@@ -23,7 +25,7 @@ export function OldContactsPage() {
     <main className="flex flex-col gap-6 p-4">
       <header>
         <Link
-          to="/clientes"
+          to={paths.contacts}
           className="inline-flex min-h-11 items-center font-medium text-teal-700 underline"
         >
           Voltar para clientes
@@ -68,10 +70,10 @@ export function OldContactsPage() {
             {waitingItems.map(({ contact, lastTopic }) => (
               <li key={contact.id}>
                 <Link
-                  to={`/clientes/${contact.id}`}
+                  to={paths.contact(contact.id)}
                   className="flex min-h-16 flex-col justify-center px-4 py-3"
                 >
-                  <span className="font-medium wrap-anywhere">{contact.name ?? 'Sem nome'}</span>
+                  <span className="font-medium wrap-anywhere">{contact.name ?? noName}</span>
                   <span className="text-sm text-stone-600">{formatPhone(contact.phone)}</span>
                   {lastTopic && (
                     <span className="text-sm wrap-anywhere text-stone-600">

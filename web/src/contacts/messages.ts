@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type { components } from '../api/schema'
 import { refreshInterval } from '../ui/refresh'
-import { useSave } from './contacts'
+import { contactMessagesKey, useSave } from './contacts'
 
 export type Message = components['schemas']['Message']
 export type Conversation = components['schemas']['Conversation']
@@ -12,7 +12,7 @@ const sendingInterval = 2_000
 
 export function useMessages(contactId: string) {
   return useInfiniteQuery({
-    queryKey: ['contacts', 'messages', contactId],
+    queryKey: [...contactMessagesKey, contactId],
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET('/api/contacts/{contactId}/messages', {
         params: { path: { contactId }, query: { cursor: pageParam } },
